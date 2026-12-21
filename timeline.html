@@ -75,6 +75,12 @@
     background: #d44c47; color: #fff; cursor: pointer; white-space: nowrap;
   }
   .mdel:disabled { background: #eab5b2; cursor: default; }
+  .mdone {
+    flex: none; margin-left: 4px; border: 1px solid #d8d7d4; border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; font-weight: 500;
+    background: #fff; color: #37352f; cursor: pointer; white-space: nowrap;
+  }
+  .mdone:hover { background: #f1f1ef; }
+  .mdone:focus-visible { outline: 2px solid #2383e2; outline-offset: 2px; }
   .mdel:focus-visible { outline: 2px solid #2383e2; outline-offset: 2px; }
   .rmbar button:focus-visible { outline: 2px solid #2383e2; outline-offset: 2px; }
   td.hh { padding: 0 10px 0 10px; }
@@ -109,7 +115,7 @@
 </style>
 </head>
 <body>
-  <div class="wrap"><div class="rmbar" id="rmbar" hidden><span id="rmcount">행사를 체크하고, 그 달 줄의 삭제를 누르세요</span><span class="sp"></span><button type="button" id="rmcancel">완료</button></div><table>
+  <div class="wrap"><div class="rmbar" id="rmbar" hidden><span id="rmcount">행사를 체크하고, 그 달 줄의 삭제를 누르세요</span></div><table>
     <colgroup><col class="chk" id="chkcol"><col class="date"><col></colgroup>
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
@@ -344,7 +350,7 @@
     render();
   }
   function stopRemove() { removing = false; picked.clear(); render(); }
-  document.getElementById("rmcancel").addEventListener("click", stopRemove);
+  const doneBtn = () => { const b = document.createElement("button"); b.type = "button"; b.className = "mdone"; b.textContent = "완료"; b.addEventListener("click", stopRemove); return b; };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && removing && !menuBtn && !cur) stopRemove(); });
 
   const menu = document.getElementById("menu");
@@ -440,10 +446,14 @@
               data = data.filter(r => !del.has(r));
               save(); render();
             });
-            wrap.appendChild(md);
+            wrap.append(md, doneBtn());          // 삭제 버튼 바로 옆에 완료(제거 모드 끝내기)
           }
           wrap.appendChild(more);
-        } else wrap.append(title, more);
+        } else {
+          wrap.append(title);
+          if (removing) wrap.appendChild(doneBtn());   // 제목 줄에도 완료 버튼
+          wrap.appendChild(more);
+        }
         td.appendChild(wrap); tr.appendChild(td);
       } else {
         title = document.createElement("td");
