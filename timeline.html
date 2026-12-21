@@ -77,6 +77,7 @@
   const ev = (s, e) => ({t:"e", s, e, x:"행사 제목"});
   const defaults = [
     {t:"h", x:"2027-1학기 타임라인"},
+    {t:"m", x:"12월"}, {t:"e", s:"", e:"", x:"행사 제목"},
     {t:"m", x:"1월"}, ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"),
     {t:"m", x:"2월"}, ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"),
     {t:"m", x:"3월"}, ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"),
@@ -104,6 +105,19 @@
     data = JSON.parse(localStorage.getItem(KEY));
     if (!data) { const o = JSON.parse(localStorage.getItem(OLD)); data = o ? migrate(o) : defaults; }
   } catch (_) { data = defaults; }
+
+  // 12월 그룹 추가(한 번만): 이미 저장된 표에는 12월이 없으니 1월 앞(첫 월 그룹 앞)에 끼워 넣음
+  try {
+    if (!localStorage.getItem("timeline-dec-added")) {
+      if (!data.some(r => r.t === "m" && r.x.trim() === "12월")) {
+        let i = data.findIndex(r => r.t === "m");
+        if (i < 0) i = data.length;
+        data.splice(i, 0, {t:"m", x:"12월"}, {t:"e", s:"", e:"", x:"행사 제목"});
+      }
+      localStorage.setItem("timeline-dec-added", "1");
+      localStorage.setItem(KEY, JSON.stringify(data));
+    }
+  } catch (_) {}
 
   const tbody = document.getElementById("rows");
   // 글자만 입력되는 편집 모드(Enter = 칸 안 줄바꿈). 지원 안 하는 브라우저는 일반 모드로 대체
