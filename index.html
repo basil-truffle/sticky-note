@@ -28,7 +28,7 @@
   <div class="note">
     <h2>TODAY</h2>
     <textarea class="memo" id="memo" placeholder="메모를 입력하세요"></textarea>
-    <div class="bar" id="bar"><button id="clear">전체 지우기</button></div>
+    <div class="bar" id="bar"></div>
   </div>
 
 <script>
@@ -40,9 +40,8 @@
   memo.addEventListener("input", () => { localStorage.setItem(KEY, memo.value); fit(); });
   fit();
 
-  // 전체 지우기: Shift+Backspace 또는 버튼. 실수 방지를 위해 5초간 되돌리기 제공
+  // Backspace: 내용 전체 삭제. 실수 방지를 위해 5초간 되돌리기 제공
   const bar = document.getElementById("bar");
-  const clearBtn = document.getElementById("clear");
   let backup = "", timer;
 
   function clearAll() {
@@ -61,12 +60,10 @@
     timer = setTimeout(resetBar, 5000);
   }
   function resetBar() {
-    bar.innerHTML = '<button id="clear">전체 지우기</button>';
-    document.getElementById("clear").onclick = clearAll;
+    bar.innerHTML = "";
   }
-  clearBtn.onclick = clearAll;
   memo.addEventListener("keydown", e => {
-    if (e.key === "Backspace" && e.shiftKey) { e.preventDefault(); clearAll(); }
+    if (e.key === "Backspace") { e.preventDefault(); clearAll(); }
   });
 </script>
 </body>
