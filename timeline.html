@@ -70,8 +70,12 @@
   .rmbar button {
     border: 1px solid #e3e2e0; background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; color: #37352f; cursor: pointer;
   }
-  .rmbar button.go { background: #d44c47; border-color: #d44c47; color: #fff; font-weight: 600; }
-  .rmbar button.go:disabled { background: #eab5b2; border-color: #eab5b2; cursor: default; }
+  .mdel {
+    flex: none; margin-left: 4px; border: none; border-radius: 999px; padding: 3px 11px; font: inherit; font-size: 12px; font-weight: 600;
+    background: #d44c47; color: #fff; cursor: pointer; white-space: nowrap;
+  }
+  .mdel:disabled { background: #eab5b2; cursor: default; }
+  .mdel:focus-visible { outline: 2px solid #2383e2; outline-offset: 2px; }
   .rmbar button:focus-visible { outline: 2px solid #2383e2; outline-offset: 2px; }
   td.hh { padding: 0 10px 0 10px; }
   td.d { padding: 4px 4px 4px 6px; border-right: 1px solid #e3e2e0; }
@@ -105,12 +109,12 @@
 </style>
 </head>
 <body>
-  <div class="wrap"><div class="rmbar" id="rmbar" hidden><span id="rmcount">삭제할 행사를 선택하세요</span><span class="sp"></span><button type="button" id="rmcancel">취소</button><button type="button" class="go" id="rmdo" disabled>삭제</button></div><table>
+  <div class="wrap"><div class="rmbar" id="rmbar" hidden><span id="rmcount">행사를 체크하고, 그 달 줄의 삭제를 누르세요</span><span class="sp"></span><button type="button" id="rmcancel">완료</button></div><table>
     <colgroup><col class="chk" id="chkcol"><col class="date"><col></colgroup>
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
   <p class="sync" id="sync" hidden></p>
-  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 제목 줄·월 줄 ⋯ → 행사 제거: 체크한 행사를 한 번에 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="menu" id="menu" role="menu"></div>
 
@@ -308,27 +312,31 @@
   /* ---- 행사 제거 모드: 행사 맨 앞에 체크박스가 뜨고, 여러 개 골라 한 번에 삭제 ---- */
   let removing = false;
   const picked = new Set();                       // 선택된 행(객체)
-  const rmbar = document.getElementById("rmbar"), rmcount = document.getElementById("rmcount"), rmdo = document.getElementById("rmdo");
+  const rmbar = document.getElementById("rmbar"), rmcount = document.getElementById("rmcount");
   const chkcol = document.getElementById("chkcol");
-  const visiblePicked = () => data.filter((r, i) => r.t === "e" && picked.has(r) && tbody.children[i] && !tbody.children[i].hidden);
+  const hint0 = "행사를 체크하고, 그 달 줄의 삭제를 누르세요";
+  const pickedIn = i => { const out = []; for (let j = i + 1; j < endOf(i); j++) if (data[j].t === "e" && picked.has(data[j]) && !tbody.children[j].hidden) out.push(data[j]); return out; };
   function updateBar() {
     if (!removing) return;
-    const n = visiblePicked().length;
-    rmcount.textContent = n ? `${n}개 선택됨` : "삭제할 행사를 선택하세요";
-    rmdo.disabled = !n; rmdo.textContent = n ? `삭제 (${n})` : "삭제";
-    let m = null, tot = 0, on = 0;
-    const flush = () => { if (m) { m.checked = tot > 0 && on === tot; m.indeterminate = on > 0 && on < tot; m.disabled = !tot; } };
+    let total = 0, m = null, mi = -1, tot = 0, on = 0;
+    const flush = () => {
+      if (!m) return;
+      const gc = m.querySelector("input.k"), del = m.querySelector(".mdel");
+      if (gc) { gc.checked = tot > 0 && on === tot; gc.indeterminate = on > 0 && on < tot; gc.disabled = !tot; }
+      if (del) { del.disabled = !on; del.textContent = on ? `삭제 (${on})` : "삭제"; }
+    };
     [...tbody.children].forEach((tr, i) => {
       const row = data[i];
-      if (row.t === "m") { flush(); m = tr.querySelector("input.k"); tot = on = 0; }
+      if (row.t === "m") { flush(); m = tr; mi = i; tot = on = 0; }
       else if (row.t === "e") {
         const c = picked.has(row);
         tr.classList.toggle("picked", c);
         const cb = tr.querySelector("input.k"); if (cb) cb.checked = c;
-        tot++; if (c) on++;
+        if (!tr.hidden) { tot++; if (c) { on++; total++; } }
       }
     });
     flush();
+    rmcount.textContent = total ? `${total}개 선택됨` : hint0;
   }
   function startRemove(openGroup) {
     removing = true; picked.clear();
@@ -337,12 +345,6 @@
   }
   function stopRemove() { removing = false; picked.clear(); render(); }
   document.getElementById("rmcancel").addEventListener("click", stopRemove);
-  rmdo.addEventListener("click", () => {
-    const del = new Set(visiblePicked());
-    if (!del.size) return;
-    data = data.filter(r => !del.has(r));
-    save(); stopRemove();
-  });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && removing && !menuBtn && !cur) stopRemove(); });
 
   const menu = document.getElementById("menu");
@@ -428,7 +430,19 @@
           const cnt = document.createElement("span"); cnt.className = "cnt";
           cnt.textContent = counts[i] ? counts[i] + "개" : "";
           cnt.addEventListener("click", toggle);
-          wrap.append(chev, title, cnt, more);
+          wrap.append(chev, title, cnt);
+          if (removing) {                           // 월 줄 오른쪽: 그 달에서 체크한 행사만 삭제
+            const md = document.createElement("button"); md.type = "button"; md.className = "mdel"; md.textContent = "삭제"; md.disabled = true;
+            md.addEventListener("click", () => {
+              const del = new Set(pickedIn(i));
+              if (!del.size) return;
+              del.forEach(r => picked.delete(r));
+              data = data.filter(r => !del.has(r));
+              save(); render();
+            });
+            wrap.appendChild(md);
+          }
+          wrap.appendChild(more);
         } else wrap.append(title, more);
         td.appendChild(wrap); tr.appendChild(td);
       } else {
