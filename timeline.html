@@ -13,10 +13,24 @@
   .wrap { border: 1px solid #e3e2e0; border-radius: 10px; overflow: hidden; background: #fff; }
   table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
   col.date { width: clamp(70px, 22vw, 104px); }
-  tr:not(:last-child) td { border-bottom: 1px solid #e3e2e0; }
+  tbody tr:not(:first-child) td { border-top: 1px solid #e3e2e0; }   /* 접힌 줄이 있어도 선이 겹치지 않게 위쪽 선만 사용 */
   td { padding: 7px 10px; background: #fff; line-height: 1.5; word-break: break-word; overflow-wrap: anywhere; }
-  td.title { outline: none; cursor: text; white-space: pre-wrap; }
-  td.title:focus { box-shadow: inset 0 0 0 2px #2383e2; }
+  .title { outline: none; cursor: text; white-space: pre-wrap; }
+  .title:focus { box-shadow: inset 0 0 0 2px #2383e2; }
+
+  /* 월 그룹 제목 줄: 왼쪽 화살표로 접기/펼치기 */
+  td.mh { padding: 0 10px 0 4px; }
+  .mrow { display: flex; align-items: center; gap: 2px; }
+  .mrow .title { flex: 1 1 auto; min-width: 0; padding: 7px 4px; border-radius: 4px; }
+  .chev {
+    flex: none; width: 28px; height: 28px; border: none; background: transparent; border-radius: 6px;
+    display: grid; place-items: center; cursor: pointer; color: #6b6a67; font: inherit; font-size: 18px; line-height: 1; padding: 0;
+  }
+  .chev::before { content: "›"; display: block; transition: transform .15s ease; }
+  tr.m.open .chev::before { transform: rotate(90deg); }
+  .chev:hover { background: #e3e2e0; }
+  .chev:focus-visible { outline: 2px solid #2383e2; }
+  .cnt { flex: none; padding-left: 6px; font-size: 12px; font-weight: 500; color: #9b9a97; cursor: pointer; user-select: none; }
   td.d { padding: 4px 4px 4px 6px; border-right: 1px solid #e3e2e0; }
   tr.h td, tr.m td { background: #f1f1ef; font-weight: 600; }
 
@@ -50,7 +64,7 @@
     <colgroup><col class="date"><col></colgroup>
     <tbody id="rows"></tbody>
   </table></div>
-  <p class="hint">날짜 칸을 누르면 시작일·종료일 선택 · 제목은 클릭해서 수정 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 날짜 칸을 누르면 시작일·종료일 선택 · 제목은 클릭해서 수정 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="pop" id="pop">
     <label>시작일<input type="date" id="ps"></label>
@@ -96,6 +110,33 @@
   const PLAIN = (() => { const t = document.createElement("div"); t.contentEditable = "plaintext-only"; return t.contentEditable === "plaintext-only" ? "plaintext-only" : "true"; })();
   const readText = el => el.innerText.replace(/\n$/, "");
   function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} }
+
+  /* ---- 월별 접기/펼치기 ----
+     기본: 오늘 날짜 기준 이번 달부터 3개월(연말에는 다음 해 1·2월까지)만 펼침, 나머지는 접힘.
+     사용자가 직접 연 / 닫은 상태는 이번 접속 동안만 기억하고 저장하지 않음(다음 접속 땐 다시 오늘 기준) */
+  const openMap = new WeakMap();
+  const monthNum = r => { const m = /(\d{1,2})\s*월/.exec(r.x || ""); return m ? +m[1] : 0; };
+  const defaultOpen = r => { const m = monthNum(r); if (!m) return true; const now = new Date().getMonth() + 1; return ((m - now + 12) % 12) < 3; };
+  const isOpen = r => openMap.has(r) ? openMap.get(r) : defaultOpen(r);
+  const groupOf = i => { for (let j = i; j >= 0; j--) if (data[j].t === "m") return data[j]; return null; };
+  function applyVisibility() {
+    let open = true;
+    [...tbody.children].forEach((tr, i) => {
+      const row = data[i];
+      if (row.t === "m") {
+        open = isOpen(row);
+        tr.classList.toggle("open", open);
+        const b = tr.querySelector(".chev");
+        b.setAttribute("aria-expanded", open);
+        b.setAttribute("aria-label", (row.x || "이 달") + (open ? " 접기" : " 펼치기"));
+      } else if (row.t === "e") tr.hidden = !open;
+    });
+  }
+  function stepRow(i, dir) {                       // 접힌 줄은 건너뛰고 다음/이전 줄 찾기
+    let j = i + dir;
+    while (j >= 0 && j < data.length && tbody.children[j].hidden) j += dir;
+    return (j >= 0 && j < data.length) ? j : -1;
+  }
 
   // 2027-01-08 → "1.8"
   const md = v => { if (!v) return ""; const [, m, d] = v.split("-"); return `${+m}.${+d}`; };
@@ -150,26 +191,44 @@
   function render() {
     closePop();
     tbody.innerHTML = "";
+    const counts = [];                              // 월 그룹별 행사 개수
+    let g = -1;
+    data.forEach((r, i) => { if (r.t === "m") { g = i; counts[i] = 0; } else if (r.t === "e" && g >= 0) counts[g]++; });
+
     data.forEach((row, i) => {
       const tr = document.createElement("tr");
       tr.className = row.t;
-      const title = document.createElement("td");
+      let title;
+      if (row.t === "m") {
+        const td = document.createElement("td");
+        td.className = "mh"; td.colSpan = 2;
+        const wrap = document.createElement("div"); wrap.className = "mrow";
+        const chev = document.createElement("button"); chev.type = "button"; chev.className = "chev";
+        const toggle = () => { openMap.set(row, !isOpen(row)); applyVisibility(); };
+        chev.addEventListener("click", toggle);
+        title = document.createElement("span"); title.className = "title";
+        const cnt = document.createElement("span"); cnt.className = "cnt";
+        cnt.textContent = counts[i] ? counts[i] + "개" : "";
+        cnt.addEventListener("click", toggle);
+        wrap.append(chev, title, cnt); td.appendChild(wrap); tr.appendChild(td);
+      } else {
+        title = document.createElement("td");
+        title.className = "title";
+        if (row.t === "e") {
+          const dt = document.createElement("td");
+          dt.className = "d";
+          const btn = document.createElement("button");
+          btn.type = "button"; btn.className = "chip";
+          paintChip(btn, row);
+          btn.addEventListener("click", () => (cur && cur.i === i) ? closePop() : openPop(i, btn));
+          dt.appendChild(btn);
+          tr.appendChild(dt);
+        } else title.colSpan = 2;
+        tr.appendChild(title);
+      }
       title.contentEditable = PLAIN;
       title.spellcheck = false;
       title.textContent = row.x;
-      if (row.t === "e") {
-        title.className = "title";
-        const dt = document.createElement("td");
-        dt.className = "d";
-        const btn = document.createElement("button");
-        btn.type = "button"; btn.className = "chip";
-        paintChip(btn, row);
-        btn.addEventListener("click", () => (cur && cur.i === i) ? closePop() : openPop(i, btn));
-        dt.appendChild(btn);
-        tr.appendChild(dt);
-      } else {
-        title.colSpan = 2; title.className = "title";
-      }
       title.addEventListener("input", () => { data[i].x = readText(title); save(); });
       title.addEventListener("paste", e => {          // 서식 없이 글자만 붙여넣기
         e.preventDefault();
@@ -181,21 +240,25 @@
         if (e.key === "Enter" && (e.shiftKey || e.ctrlKey || e.metaKey)) {
           // Shift+Enter: 아래에 행사 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 (그냥 Enter는 칸 안 줄바꿈)
           e.preventDefault();
-          data.splice(i + 1, 0, (e.ctrlKey || e.metaKey) ? {t:"m", x:""} : {t:"e", s:"", e:"", x:""});
+          const isMonth = e.ctrlKey || e.metaKey;
+          const nr = isMonth ? {t:"m", x:""} : {t:"e", s:"", e:"", x:""};
+          const grp = groupOf(i);
+          if (!isMonth && grp) openMap.set(grp, true);   // 새 줄이 접힌 그룹에 숨지 않게 펼침
+          if (isMonth) openMap.set(nr, true);
+          data.splice(i + 1, 0, nr);
           save(); render(); focusRow(i + 1);
-        } else if (e.key === "Tab" && !e.shiftKey && i < data.length - 1) {
-          e.preventDefault(); focusRow(i + 1);                       // Tab: 다음 줄로 이동
-        } else if (e.key === "Tab" && e.shiftKey && i > 0) {
-          e.preventDefault(); focusRow(i - 1);                       // Shift+Tab: 이전 줄로 이동
+        } else if (e.key === "Tab") {
+          const j = stepRow(i, e.shiftKey ? -1 : 1);   // Tab: 다음 줄 · Shift+Tab: 이전 줄 (접힌 줄은 건너뜀)
+          if (j !== -1) { e.preventDefault(); focusRow(j); }
         } else if (e.key === "Backspace" && row.t !== "h" && title.innerText.trim() === "" && data.length > 1) {
           e.preventDefault();
           data.splice(i, 1);
-          save(); render(); focusRow(Math.max(0, i - 1));
+          save(); render(); focusRow(Math.max(0, stepRow(i, -1) === -1 ? 0 : stepRow(i, -1)));
         }
       });
-      tr.appendChild(title);
       tbody.appendChild(tr);
     });
+    applyVisibility();
   }
   render();
 </script>
