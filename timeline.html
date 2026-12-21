@@ -15,7 +15,7 @@
   col.date { width: clamp(70px, 22vw, 104px); }
   tr:not(:last-child) td { border-bottom: 1px solid #e3e2e0; }
   td { padding: 7px 10px; background: #fff; line-height: 1.5; word-break: break-word; overflow-wrap: anywhere; }
-  td.title { outline: none; cursor: text; }
+  td.title { outline: none; cursor: text; white-space: pre-wrap; }
   td.title:focus { box-shadow: inset 0 0 0 2px #2383e2; }
   td.d { padding: 4px 4px 4px 6px; border-right: 1px solid #e3e2e0; }
   tr.h td, tr.m td { background: #f1f1ef; font-weight: 600; }
@@ -50,7 +50,7 @@
     <colgroup><col class="date"><col></colgroup>
     <tbody id="rows"></tbody>
   </table></div>
-  <p class="hint">날짜 칸을 누르면 시작일·종료일 선택 · 제목은 클릭해서 수정 · Enter: 다음 줄로 이동 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">날짜 칸을 누르면 시작일·종료일 선택 · 제목은 클릭해서 수정 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="pop" id="pop">
     <label>시작일<input type="date" id="ps"></label>
@@ -92,6 +92,9 @@
   } catch (_) { data = defaults; }
 
   const tbody = document.getElementById("rows");
+  // 글자만 입력되는 편집 모드(Enter = 칸 안 줄바꿈). 지원 안 하는 브라우저는 일반 모드로 대체
+  const PLAIN = (() => { const t = document.createElement("div"); t.contentEditable = "plaintext-only"; return t.contentEditable === "plaintext-only" ? "plaintext-only" : "true"; })();
+  const readText = el => el.innerText.replace(/\n$/, "");
   function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} }
 
   // 2027-01-08 → "1.8"
@@ -151,7 +154,7 @@
       const tr = document.createElement("tr");
       tr.className = row.t;
       const title = document.createElement("td");
-      title.contentEditable = "true";
+      title.contentEditable = PLAIN;
       title.spellcheck = false;
       title.textContent = row.x;
       if (row.t === "e") {
@@ -167,21 +170,23 @@
       } else {
         title.colSpan = 2; title.className = "title";
       }
-      title.addEventListener("input", () => { data[i].x = title.innerText.replace(/\n/g, " "); save(); });
+      title.addEventListener("input", () => { data[i].x = readText(title); save(); });
       title.addEventListener("paste", e => {          // 서식 없이 글자만 붙여넣기
         e.preventDefault();
-        const text = (e.clipboardData.getData("text/plain") || "").replace(/\s*\n\s*/g, " ");
+        const text = (e.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n");
         document.execCommand("insertText", false, text);
       });
       title.addEventListener("keydown", e => {
         if (e.isComposing) return;                 // 한글 입력 중에는 건드리지 않음
-        if (e.key === "Enter") {
+        if (e.key === "Enter" && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+          // Shift+Enter: 아래에 행사 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 (그냥 Enter는 칸 안 줄바꿈)
           e.preventDefault();
-          const add = e.shiftKey || e.ctrlKey || e.metaKey;
-          if (!add && i < data.length - 1) { focusRow(i + 1); return; }   // Enter: 다음 줄로 이동
-          // 마지막 줄의 Enter, 또는 Shift/Ctrl/Cmd+Enter: 새 줄 추가
           data.splice(i + 1, 0, (e.ctrlKey || e.metaKey) ? {t:"m", x:""} : {t:"e", s:"", e:"", x:""});
           save(); render(); focusRow(i + 1);
+        } else if (e.key === "Tab" && !e.shiftKey && i < data.length - 1) {
+          e.preventDefault(); focusRow(i + 1);                       // Tab: 다음 줄로 이동
+        } else if (e.key === "Tab" && e.shiftKey && i > 0) {
+          e.preventDefault(); focusRow(i - 1);                       // Shift+Tab: 이전 줄로 이동
         } else if (e.key === "Backspace" && row.t !== "h" && title.innerText.trim() === "" && data.length > 1) {
           e.preventDefault();
           data.splice(i, 1);
