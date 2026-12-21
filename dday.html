@@ -74,7 +74,9 @@
       if (r.t !== "e") return;
       const s = parse(r.s || r.e), e0 = parse(r.e || r.s);
       if (!s) return;                                         // 날짜 없는 행사는 건너뜀
-      out.push({ title: (r.x || "").split("\n")[0].trim() || "(제목 없음)", s, e: e0 && e0 >= s ? e0 : s });
+      const title = (r.x || "").split("\n")[0].trim();
+      if (!title || title === "행사 제목") return;           // 제목을 아직 안 쓴 줄(기본 예시 "행사 제목" 포함)은 건너뜀
+      out.push({ title, s, e: e0 && e0 >= s ? e0 : s });
     });
     return out;
   }
