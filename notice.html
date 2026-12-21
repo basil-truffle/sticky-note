@@ -9,15 +9,19 @@
   html, body { height: 100%; }
   body { margin: 0; padding: 14px; background: transparent; font-family: "Pretendard", -apple-system, sans-serif; }
 
-  /* 기울이지 않은 납작한 공지 박스. 임베드 칸 너비에 자동으로 맞춰짐 */
+  body { padding: 16px; }
+
+  /* 구름처럼 볼록볼록한 윤곽선 (기울이지 않음). 임베드 칸 너비에 자동으로 맞춰짐
+     모양은 아래 스크립트가 크기에 맞춰 마스크로 그려요. 그림자는 모양을 따라가도록 drop-shadow 사용 */
   .box {
-    width: 100%; min-height: calc(100vh - 28px);
+    position: relative; width: 100%; min-height: calc(100vh - 32px);
     display: flex; flex-direction: column;
-    padding: clamp(16px, 5vw, 28px);
-    background: #FFEB7A;
-    box-shadow: 4px 6px 12px rgba(122, 92, 0, .45);
-    border-radius: 10px;
+    filter: drop-shadow(4px 6px 8px rgba(122, 92, 0, .45));
   }
+  .edge, .fill { position: absolute; pointer-events: none; }
+  .edge { inset: 0; background: #FFF6B8; }        /* 연한 노란 윤곽선 */
+  .fill { inset: 3px; background: #FFEB7A; }       /* 안쪽 면 */
+  .content { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; padding: var(--pad, 36px); }
   .head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; gap: 10px; }
   h2 { margin: 0; font-size: 18px; color: #5a4a00; }
   .actions { display: flex; align-items: center; gap: 12px; }
@@ -50,6 +54,9 @@
 </head>
 <body>
   <div class="box" id="box">
+    <div class="edge" id="edge"></div>
+    <div class="fill" id="fill"></div>
+    <div class="content">
     <div class="head">
       <h2>NOTICE</h2>
       <div class="actions">
@@ -61,6 +68,7 @@
     <div class="view" id="view"></div>
     <textarea class="editor" id="editor" placeholder="공지 내용을 입력하세요" spellcheck="false"></textarea>
     <div class="stamp" id="stamp"></div>
+    </div>
   </div>
 
 <script>
@@ -125,6 +133,45 @@
   });
 
   renderView();
+
+  /* ---- 구름 윤곽선 그리기 ----
+     안쪽 사각형 둘레를 따라 같은 크기의 원을 겹쳐 놓고, 그 합집합을 마스크로 써서 볼록볼록한 모양을 만듦 */
+  const edge = document.getElementById("edge"), fill = document.getElementById("fill");
+  let last = "";
+  function cloudMask(w, h, r, o) {           // o: 안쪽으로 줄인 만큼(px)
+    const R = r - o, layers = [], sizes = [], poses = [];
+    const nx = Math.max(2, Math.ceil((w - 2 * r) / (1.9 * r)) + 1), sx = (w - 2 * r) / (nx - 1);
+    const ny = Math.max(2, Math.ceil((h - 2 * r) / (1.9 * r)) + 1), sy = (h - 2 * r) / (ny - 1);
+    const pts = [];
+    for (let k = 0; k < nx; k++) { pts.push([r + k * sx, r]); pts.push([r + k * sx, h - r]); }
+    for (let k = 1; k < ny - 1; k++) { pts.push([r, r + k * sy]); pts.push([w - r, r + k * sy]); }
+    pts.forEach(([x, y]) => {
+      layers.push(`radial-gradient(circle ${R}px at ${x - o}px ${y - o}px, #000 ${R - 0.75}px, transparent ${R}px)`);
+      sizes.push("100% 100%"); poses.push("0 0");
+    });
+    layers.push("linear-gradient(#000, #000)");   // 가운데 사각형
+    sizes.push(`${w - 2 * r}px ${h - 2 * r}px`); poses.push(`${r - o}px ${r - o}px`);
+    return { image: layers.join(","), size: sizes.join(","), pos: poses.join(",") };
+  }
+  function applyMask(el, m) {
+    ["", "webkit"].forEach(pre => {
+      const k = n => pre ? "webkitMask" + n : "mask" + n;
+      el.style[k("Image")] = m.image; el.style[k("Size")] = m.size;
+      el.style[k("Position")] = m.pos; el.style[k("Repeat")] = "no-repeat";
+    });
+  }
+  function layout() {
+    const w = box.offsetWidth, h = box.offsetHeight;
+    const r = Math.max(24, Math.min(44, w / 8));
+    const key = [w, h, r].join();
+    if (key === last || w < 4 * r || h < 4 * r) return;
+    last = key;
+    box.style.setProperty("--pad", (r + 8) + "px");          // 글자가 볼록한 부분에 닿지 않게 여백
+    applyMask(edge, cloudMask(w, h, r, 0));
+    applyMask(fill, cloudMask(w, h, r, 3));
+  }
+  new ResizeObserver(layout).observe(box);
+  layout();
 </script>
 </body>
 </html>
