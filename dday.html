@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>D-DAY</title>
 <style>
-  /* 숫자와 행사 이름 모두 Pretendard (무료 폰트라 fonts/ 폴더에 함께 올려 둠)
-     피그마 시안의 숫자 폰트(Founders Grotesk)는 유료라 저장소에 올릴 수 없어서 Pretendard 로 통일함 */
+  /* 숫자는 Archivo Black, 행사 이름은 Pretendard (둘 다 무료 폰트라 fonts/ 폴더에 함께 올려 둠)
+     피그마 시안의 숫자 폰트(Founders Grotesk)는 유료라 저장소에 올릴 수 없어서 Archivo Black 으로 대신함 */
   @font-face { font-family: "Pretendard"; font-weight: 500; font-display: swap; src: url("fonts/Pretendard-Medium.woff2") format("woff2"); }
-  @font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("fonts/Pretendard-SemiBold.woff2") format("woff2"); }
+  @font-face { font-family: "Archivo Black"; font-weight: 400; font-display: swap; src: url("fonts/archivo-black-latin-400-normal.woff2") format("woff2"); }
 
   /* 시안(너비 279px) 비율 값. 1cqw = 칸 너비의 1% */
-  :root { --fs: 32.6cqw; --mb: -2.1cqw; --pt: 2.7cqw; --pb: 7.2cqw; }   /* Pretendard 의 줄 높이에 맞춰, 시안과 같은 글자 위치가 나오게 보정한 값 */
+  :root { --fs: 31.083cqw; --mb: -0.667cqw; --pt: 5.209cqw; --pb: 8.633cqw; }
 
   * { box-sizing: border-box; }
   html, body { margin: 0; background: transparent; }
@@ -31,8 +31,8 @@
   .group { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; width: 100%; }
   .day {
     margin: 0 0 calc(var(--mb) * var(--s));   /* 피그마: -30px */
-    font-family: "Pretendard", -apple-system, "Segoe UI", sans-serif;
-    font-weight: 600;
+    font-family: "Archivo Black", "Pretendard", -apple-system, "Segoe UI", sans-serif;
+    font-weight: 400; font-synthesis: none;   /* Archivo Black 은 한 가지 굵기(이미 가장 굵음)라 가짜 굵기를 만들지 않음 */
     font-size: calc(var(--fs) * var(--s));    /* 피그마: 100px */
     letter-spacing: .02em;
     line-height: normal; white-space: nowrap;
