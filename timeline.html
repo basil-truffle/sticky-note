@@ -13,6 +13,7 @@
   .wrap { border: 1px solid #e3e2e0; border-radius: 10px; overflow: hidden; background: #fff; }
   table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
   col.date { width: clamp(70px, 22vw, 104px); }
+  col.del { width: 34px; }
   tbody tr:not(:first-child) td { border-top: 1px solid #e3e2e0; }   /* 접힌 줄이 있어도 선이 겹치지 않게 위쪽 선만 사용 */
   td { padding: 7px 10px; background: #fff; line-height: 1.5; word-break: break-word; overflow-wrap: anywhere; }
   .title { outline: none; cursor: text; white-space: pre-wrap; }
@@ -49,15 +50,19 @@
   }
   .menu button:hover:not(:disabled) { background: #f1f1ef; }
   .menu button:disabled { color: #c3c2bf; cursor: default; }
-  .menu button.danger { color: #d44c47; }
-  .menu button.danger.sure { background: #d44c47; color: #fff; }
-  .menu hr { border: none; border-top: 1px solid #e3e2e0; margin: 4px 0; }
+    .menu hr { border: none; border-top: 1px solid #e3e2e0; margin: 4px 0; }
   .addm {
     display: block; width: 100%; border: none; border-top: 1px solid #e3e2e0; background: #fff;
     padding: 9px 12px; font: inherit; font-size: 13px; color: #787774; text-align: left; cursor: pointer;
   }
   .addm:hover { background: #f7f7f5; color: #37352f; }
   .addm:focus-visible { outline: 2px solid #2383e2; outline-offset: -2px; }
+  td.x { padding: 0; width: 34px; text-align: center; vertical-align: middle; }
+  .del {
+    width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent; color: #b4b3af;
+    font: inherit; font-size: 17px; line-height: 1; cursor: pointer; padding: 0;
+  }
+  .del:hover, .del:focus-visible { background: #fdebec; color: #d44c47; outline: none; }
   td.d { padding: 4px 4px 4px 6px; border-right: 1px solid #e3e2e0; }
   tr.h td, tr.m td { background: #f1f1ef; font-weight: 600; }
 
@@ -88,10 +93,10 @@
 </head>
 <body>
   <div class="wrap"><table>
-    <colgroup><col class="date"><col></colgroup>
+    <colgroup><col class="date"><col><col class="del"></colgroup>
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
-  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동, 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 행사 오른쪽 ×: 그 행사 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="menu" id="menu" role="menu"></div>
 
@@ -288,7 +293,7 @@
     if (menuBtn === btn) { closeMenu(); return; }
     closeMenu(); closePop();
     menuBtn = btn; btn.classList.add("on");
-    const row = data[i], end = endOf(i), n = end - i - 1;
+    const row = data[i], end = endOf(i);
     const hasPrev = data.slice(0, i).some(r => r.t === "m"), hasNext = end < data.length;
     menu.innerHTML = "";
     const add = (text, fn, o = {}) => {
@@ -304,12 +309,6 @@
     menu.appendChild(document.createElement("hr"));
     add("↑ 위로 이동", () => { closeMenu(); const at = moveGroup(i, -1); save(); render(); if (at != null) focusRow(at); }, {off: !hasPrev});
     add("↓ 아래로 이동", () => { closeMenu(); const at = moveGroup(i, 1); save(); render(); if (at != null) focusRow(at); }, {off: !hasNext});
-    menu.appendChild(document.createElement("hr"));
-    let armed = false;                             // 삭제는 두 번 눌러야 지워짐 (실수 방지)
-    add(n ? `월 삭제 (행사 ${n}개 포함)` : "월 삭제", b => {
-      if (!armed) { armed = true; b.classList.add("sure"); b.textContent = "한 번 더 누르면 삭제돼요"; return; }
-      closeMenu(); data.splice(i, end - i); save(); render();
-    }, {cls: "danger"});
     menu.classList.add("open");
     const r = btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
     let left = Math.max(4, Math.min(r.right + scrollX - w, innerWidth - w - 4 + scrollX));
@@ -335,7 +334,7 @@
       let title;
       if (row.t === "m") {
         const td = document.createElement("td");
-        td.className = "mh"; td.colSpan = 2;
+        td.className = "mh"; td.colSpan = 3;
         const wrap = document.createElement("div"); wrap.className = "mrow";
         const chev = document.createElement("button"); chev.type = "button"; chev.className = "chev";
         const toggle = () => { openMap.set(row, !isOpen(row)); applyVisibility(); };
@@ -360,8 +359,18 @@
           btn.addEventListener("click", () => (cur && cur.i === i) ? closePop() : openPop(i, btn));
           dt.appendChild(btn);
           tr.appendChild(dt);
-        } else title.colSpan = 2;
+        } else title.colSpan = 3;
         tr.appendChild(title);
+        if (row.t === "e") {
+          const xd = document.createElement("td"); xd.className = "x";
+          const del = document.createElement("button"); del.type = "button"; del.className = "del";
+          del.textContent = "×"; del.setAttribute("aria-label", "이 행사 삭제"); del.title = "이 행사 삭제";
+          del.addEventListener("click", () => {
+            data.splice(i, 1); save(); render();
+            const j = Math.min(i, data.length - 1); if (j >= 0 && tbody.children[j] && !tbody.children[j].hidden) focusRow(j);
+          });
+          xd.appendChild(del); tr.appendChild(xd);
+        }
       }
       title.contentEditable = PLAIN;
       title.spellcheck = false;
@@ -387,7 +396,7 @@
         } else if (e.key === "Tab") {
           const j = stepRow(i, e.shiftKey ? -1 : 1);   // Tab: 다음 줄 · Shift+Tab: 이전 줄 (접힌 줄은 건너뜀)
           if (j !== -1) { e.preventDefault(); focusRow(j); }
-        } else if (e.key === "Backspace" && row.t !== "h" && title.innerText.trim() === "" && data.length > 1) {
+        } else if (e.key === "Backspace" && row.t === "e" && title.innerText.trim() === "" && data.length > 1) {
           e.preventDefault();
           data.splice(i, 1);
           save(); render(); focusRow(Math.max(0, stepRow(i, -1) === -1 ? 0 : stepRow(i, -1)));
