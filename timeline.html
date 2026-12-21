@@ -10,9 +10,11 @@
   body { padding: 2px; font-family: "Pretendard", -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: #37352f; }
 
   /* 표는 항상 임베드 칸 너비 100% */
-  table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .wrap { border: 1px solid #e3e2e0; border-radius: 10px; overflow: hidden; background: #fff; }
+  table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+  tr:not(:last-child) td { border-bottom: 1px solid #e3e2e0; }
   td {
-    padding: 7px 10px; border: 1px solid #e3e2e0; background: #fff;
+    padding: 7px 10px; background: #fff;
     line-height: 1.5; word-break: break-word; overflow-wrap: anywhere;
     outline: none; cursor: text;
   }
@@ -24,7 +26,7 @@
 </style>
 </head>
 <body>
-  <table><tbody id="rows"></tbody></table>
+  <div class="wrap"><table><tbody id="rows"></tbody></table></div>
   <p class="hint">칸을 클릭해서 바로 수정 · Enter: 아래에 줄 추가 · Shift+Enter: 월 구분 줄 추가 · 빈 줄에서 Backspace: 줄 삭제</p>
 
 <script>
