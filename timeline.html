@@ -98,6 +98,8 @@
   .pop input:focus { outline: 2px solid #2383e2; border-color: transparent; }
   .pop button { margin-top: 2px; border: none; background: transparent; padding: 0; font: inherit; color: #9b9a97; text-decoration: underline; cursor: pointer; }
 
+  .sync { margin: 6px 2px 0; font-size: 11px; color: #9b9a97; }
+  .sync[data-ok="0"] { color: #d44c47; }
   .hint { margin: 8px 2px 0; font-size: 12px; color: #9b9a97; line-height: 1.5; }
   @media (max-width: 360px) { body { font-size: 13px; } td { padding: 6px 8px; } }
 </style>
@@ -107,6 +109,7 @@
     <colgroup><col class="chk" id="chkcol"><col class="date"><col></colgroup>
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
+  <p class="sync" id="sync" hidden></p>
   <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 제목 줄·월 줄 ⋯ → 행사 제거: 체크한 행사를 한 번에 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="menu" id="menu" role="menu"></div>
@@ -117,6 +120,8 @@
     <button id="pc">날짜 지우기</button>
   </div>
 
+<script src="sync-config.js?v=1"></script>
+<script src="sync.js?v=1"></script>
 <script>
   const KEY = "timeline-v2", OLD = "timeline-v1", YEAR = 2027;
   const ev = (s, e) => ({t:"e", s, e, x:"행사 제목"});
@@ -168,7 +173,9 @@
   // 글자만 입력되는 편집 모드(Enter = 칸 안 줄바꿈). 지원 안 하는 브라우저는 일반 모드로 대체
   const PLAIN = (() => { const t = document.createElement("div"); t.contentEditable = "plaintext-only"; return t.contentEditable === "plaintext-only" ? "plaintext-only" : "true"; })();
   const readText = el => el.innerText.replace(/\n$/, "");
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} }
+  let tlSync = { push() {} };                       // 아래쪽에서 공유 저장소에 연결됨
+  let lastInput = 0;
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} tlSync.push(JSON.stringify(data)); }
   if (localStorage.getItem(KEY) === null) save();   // 처음 열었을 때도 저장해 두어 D-day 페이지가 읽을 수 있게 함
 
   /* ---- 월별 접기/펼치기 ----
@@ -447,7 +454,7 @@
       title.contentEditable = PLAIN;
       title.spellcheck = false;
       title.textContent = row.x;
-      title.addEventListener("input", () => { data[i].x = readText(title); save(); });
+      title.addEventListener("input", () => { lastInput = Date.now(); data[i].x = readText(title); save(); });
       title.addEventListener("paste", e => {          // 서식 없이 글자만 붙여넣기
         e.preventDefault();
         const text = (e.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n");
@@ -479,6 +486,20 @@
     applyVisibility();
   }
   render();
+
+  /* 여러 사람이 같이 보기(sync-config.js 에 주소가 있을 때만 동작) */
+  Sync.status(document.getElementById("sync"));
+  tlSync = Sync.bind("timeline", {
+    getLocal: () => localStorage.getItem(KEY),
+    hasContent: raw => raw !== JSON.stringify(defaults),    // 기본 예시 그대로면 올리지 않음
+    busy: () => removing || !!cur || !!menuBtn ||            // 팝업·메뉴·제거 모드, 또는 칸에 글을 치는 중이면 잠시 기다림
+      (document.activeElement && document.activeElement.isContentEditable && Date.now() - lastInput < 5000),
+    apply: raw => {
+      let arr; try { arr = JSON.parse(raw); } catch (_) { return; }
+      if (!Array.isArray(arr) || !arr.length) return;
+      data = arr; localStorage.setItem(KEY, raw); render();
+    }
+  });
 </script>
 </body>
 </html>

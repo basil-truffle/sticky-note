@@ -31,6 +31,8 @@
   }
   .undo:disabled { opacity: .35; text-decoration: none; cursor: default; }
   .undo:focus-visible { outline: 2px solid #7a5c00; outline-offset: 2px; border-radius: 4px; }
+  .sync { margin: 6px 0 0; font-size: 11px; color: rgba(122, 92, 0, .75); text-align: right; }
+  .sync[data-ok="0"] { color: #b3402f; }
 </style>
 </head>
 <body>
@@ -40,8 +42,11 @@
       <button type="button" class="undo" id="undo" disabled>되돌리기</button>
     </div>
     <textarea class="memo" id="memo" placeholder="메모를 입력하세요"></textarea>
+    <p class="sync" id="sync" hidden></p>
   </div>
 
+<script src="sync-config.js?v=1"></script>
+<script src="sync.js?v=1"></script>
 <script>
   const KEY = "sticky-memo";
   const memo = document.getElementById("memo");
@@ -61,7 +66,8 @@
   // 되돌리기는 항상 보이고, 지운 내용이 있고 메모가 비어 있을 때만 눌림
   function updateUndo() { undoBtn.disabled = !(backup && memo.value === ""); }
 
-  memo.addEventListener("input", () => { localStorage.setItem(KEY, memo.value); fit(); updateUndo(); });
+  let lastTyped = 0;
+  memo.addEventListener("input", () => { lastTyped = Date.now(); localStorage.setItem(KEY, memo.value); memoSync.push(memo.value); fit(); updateUndo(); });
   fit(); updateUndo();
 
   // Backspace: 내용 전체 삭제 (지운 내용은 백업해 둠)
@@ -71,17 +77,38 @@
     localStorage.setItem(BKEY, backup);
     memo.value = "";
     localStorage.setItem(KEY, "");
+    memoSync.push(""); backupSync.push(backup);
     fit(); updateUndo();
   }
   undoBtn.addEventListener("click", () => {
     if (undoBtn.disabled) return;
     memo.value = backup;
     localStorage.setItem(KEY, backup);
-    backup = ""; localStorage.removeItem(BKEY);
+    memoSync.push(memo.value);
+    backup = ""; localStorage.removeItem(BKEY); backupSync.push("");
     fit(); updateUndo(); memo.focus();
   });
   memo.addEventListener("keydown", e => {
     if (e.key === "Backspace") { e.preventDefault(); clearAll(); }
+  });
+
+  /* 여러 사람이 같이 보기(sync-config.js 에 주소가 있을 때만 동작) */
+  Sync.status(document.getElementById("sync"));
+  const memoSync = Sync.bind("memo", {
+    getLocal: () => localStorage.getItem(KEY),
+    hasContent: raw => !!raw,
+    busy: () => document.activeElement === memo && Date.now() - lastTyped < 4000,   // 지금 치고 있으면 잠시 기다림
+    apply: raw => {
+      const pos = memo.selectionStart;
+      memo.value = raw; localStorage.setItem(KEY, raw);
+      fit(); updateUndo();
+      if (document.activeElement === memo) { try { memo.setSelectionRange(pos, pos); } catch (_) {} }
+    }
+  });
+  const backupSync = Sync.bind("memo-backup", {           // "되돌리기"용 백업도 같이 공유
+    getLocal: () => localStorage.getItem(BKEY) || "",
+    hasContent: raw => !!raw,
+    apply: raw => { backup = raw; raw ? localStorage.setItem(BKEY, raw) : localStorage.removeItem(BKEY); updateUndo(); }
   });
 </script>
 </body>

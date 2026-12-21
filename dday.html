@@ -96,6 +96,8 @@
     </div>
   </div>
 
+<script src="sync-config.js?v=1"></script>
+<script src="sync.js?v=1"></script>
 <script>
   const KEY = "timeline-v2", DAY = 86400000;
   const BASE_KEY = "dday-base";   // 기준일(비워 두면 오늘)
@@ -172,6 +174,12 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape" && card.classList.contains("setting")) closePanel(); });
 
   render();
+  // 타임라인을 같이 쓰는 사람들이 바꾼 내용도 가져옴(주소가 있을 때만, 읽기 전용)
+  Sync.bind("timeline", {
+    readonly: true,
+    getLocal: () => localStorage.getItem(KEY),
+    apply: raw => { localStorage.setItem(KEY, raw); render(); }
+  });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);          // 폰트가 로드되면 폭을 다시 계산
   new ResizeObserver(fit).observe(card);                                                // 칸 너비가 바뀌면 다시 맞춤
   window.addEventListener("storage", e => { if (e.key === KEY || e.key === BASE_KEY || e.key === null) render(); });   // 타임라인을 고치면 바로 반영
