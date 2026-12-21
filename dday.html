@@ -27,7 +27,39 @@
     background: #000;
     border-radius: 5.7cqw;                    /* 피그마: 16px */
     color: #fff;
+    position: relative;
   }
+  /* 기준일 설정: 오른쪽 위 작은 버튼 → 누르면 카드 위에 설정 패널이 덮임(임베드 칸이 작아도 잘리지 않게) */
+  .gear {
+    position: absolute; top: 3cqw; right: 3cqw; width: 8cqw; height: 8cqw; min-width: 24px; min-height: 24px;
+    border: none; border-radius: 50%; background: transparent; color: #fff; opacity: .28;
+    display: grid; place-items: center; cursor: pointer; padding: 0; font: inherit;
+  }
+  .gear:hover, .gear:focus-visible { opacity: .85; background: rgba(255,255,255,.12); outline: none; }
+  .gear svg { width: 58%; height: 58%; }
+  .basetag {
+    position: absolute; top: 4.2cqw; left: 5cqw; font-family: "Pretendard", sans-serif; font-weight: 500;
+    font-size: max(10px, 3.8cqw); color: rgba(255,255,255,.55); letter-spacing: .01em;
+  }
+  .panel {
+    position: absolute; inset: 0; border-radius: inherit; background: #111; display: none;
+    flex-direction: column; align-items: center; justify-content: center; gap: 2.6cqw; padding: 4cqw;
+    font-family: "Pretendard", sans-serif; text-align: center;
+  }
+  .card.setting .panel { display: flex; }
+  .panel label { font-size: max(12px, 4.4cqw); color: rgba(255,255,255,.7); }
+  .panel input[type=date] {
+    margin-top: 1.4cqw; display: block; font: inherit; font-size: max(13px, 5cqw); color: #fff; background: #000;
+    border: 1px solid rgba(255,255,255,.35); border-radius: 8px; padding: 1.6cqw 2.4cqw; color-scheme: dark; max-width: 100%;
+  }
+  .panel input[type=date]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .panel .row { display: flex; gap: 2.4cqw; }
+  .panel button {
+    font: inherit; font-size: max(12px, 4.2cqw); border-radius: 999px; padding: 1.2cqw 3.6cqw; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.4); background: transparent; color: #fff;
+  }
+  .panel button.ok { background: #fff; color: #000; border-color: #fff; font-weight: 600; }
+  .panel button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .group { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; width: 100%; }
   .day {
     margin: 0 0 calc(var(--mb) * var(--s));   /* 피그마: -30px */
@@ -41,28 +73,45 @@
     margin: 0; width: 100%;
     font-family: "Pretendard", -apple-system, "Segoe UI", sans-serif;
     font-weight: 500; font-size: 11.5cqw;     /* 피그마: 32px */
-    line-height: normal; text-align: center; text-transform: uppercase;
+    line-height: normal; text-align: center;
     word-break: keep-all; overflow-wrap: break-word;   /* 단어 단위로 줄바꿈, 너무 긴 단어만 강제로 끊음 */
   }
 </style>
 </head>
 <body>
   <div class="stage">
-    <div class="card" id="card" role="img">
-      <div class="group">
+    <div class="card" id="card">
+      <span class="basetag" id="basetag" hidden></span>
+      <button type="button" class="gear" id="gear" aria-label="디데이 기준일 설정" title="기준일 설정">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      </button>
+      <div class="group" role="img" id="group">
         <p class="day" id="day">D-?</p>
         <p class="name" id="name">&nbsp;</p>
+      </div>
+      <div class="panel" id="panel">
+        <label for="base">디데이 기준일</label>
+        <input type="date" id="base">
+        <div class="row"><button type="button" id="today">오늘로</button><button type="button" class="ok" id="done">확인</button></div>
       </div>
     </div>
   </div>
 
 <script>
   const KEY = "timeline-v2", DAY = 86400000;
+  const BASE_KEY = "dday-base";   // 기준일(비워 두면 오늘)
   const card = document.getElementById("card"), dayEl = document.getElementById("day"), nameEl = document.getElementById("name");
+  const group = document.getElementById("group"), gear = document.getElementById("gear"), baseTag = document.getElementById("basetag");
+  const baseInput = document.getElementById("base");
 
   const parse = v => { if (!v) return null; const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d); };
   const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
   const days = (a, b) => Math.round((a - b) / DAY);
+  const getBase = () => { try { return localStorage.getItem(BASE_KEY) || ""; } catch (_) { return ""; } };
+  const baseDate = () => parse(getBase()) || today();       // D-day를 세는 기준 날짜
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // 영문은 소문자로 보여줌. 단, 대문자로만 쓴 단어(캡스락으로 쓴 OT, MC 등)는 쓴 그대로 둠
+  const showCase = t => t.replace(/[A-Za-z]+/g, w => (w === w.toUpperCase() ? w : w.toLowerCase()));
 
   // 타임라인에 저장된 행사(제목 + 날짜)를 가져옴
   function collect() {
@@ -98,23 +147,35 @@
   }
 
   function render() {
-    const t = today(), items = collect();
+    const t = baseDate(), items = collect();
+    const custom = !!parse(getBase());
+    baseTag.hidden = !custom; baseTag.textContent = custom ? `기준 ${t.getMonth() + 1}.${t.getDate()}` : "";
     let big, title;
     if (!items) { big = "D-?"; title = "행사를 등록해 주세요"; }
     else {
       const n = nearest(items, t);
       if (!n) { big = "D-?"; title = "예정된 행사가 없어요"; }
-      else { big = n.s > t ? `D-${days(n.s, t)}` : "D-DAY"; title = n.title; }
+      else { big = n.s > t ? `D-${days(n.s, t)}` : "D-DAY"; title = showCase(n.title); }
     }
     dayEl.textContent = big; nameEl.textContent = title;
-    card.setAttribute("aria-label", `${title} ${big}`);
+    group.setAttribute("aria-label", `${title} ${big}`);
     fit();
   }
+
+  // 기준일 설정 패널
+  function openPanel() { baseInput.value = ymd(baseDate()); card.classList.add("setting"); baseInput.focus(); }
+  function closePanel() { card.classList.remove("setting"); gear.focus(); }
+  function setBase(v) { try { v ? localStorage.setItem(BASE_KEY, v) : localStorage.removeItem(BASE_KEY); } catch (_) {} render(); }
+  gear.addEventListener("click", () => card.classList.contains("setting") ? closePanel() : openPanel());
+  baseInput.addEventListener("change", () => { if (baseInput.value) setBase(baseInput.value === ymd(today()) ? "" : baseInput.value); });
+  document.getElementById("today").addEventListener("click", () => { setBase(""); baseInput.value = ymd(today()); });
+  document.getElementById("done").addEventListener("click", closePanel);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && card.classList.contains("setting")) closePanel(); });
 
   render();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);          // 폰트가 로드되면 폭을 다시 계산
   new ResizeObserver(fit).observe(card);                                                // 칸 너비가 바뀌면 다시 맞춤
-  window.addEventListener("storage", e => { if (e.key === KEY || e.key === null) render(); });   // 타임라인을 고치면 바로 반영
+  window.addEventListener("storage", e => { if (e.key === KEY || e.key === BASE_KEY || e.key === null) render(); });   // 타임라인을 고치면 바로 반영
   document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
   setInterval(render, 60 * 1000);                                                      // 자정이 지나면 숫자가 바뀜
 </script>
