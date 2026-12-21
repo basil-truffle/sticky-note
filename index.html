@@ -5,18 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sticky Note</title>
 <style>
-  body { margin: 0; padding: 20px; background: transparent; font-family: "Pretendard", -apple-system, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; padding: 18px; background: transparent; font-family: "Pretendard", -apple-system, sans-serif; }
   .note {
-    width: 280px; min-height: 280px; padding: 24px 20px;
+    width: 100%; min-height: calc(100vh - 36px);
+    display: flex; flex-direction: column;
+    padding: clamp(16px, 5vw, 28px);
     background: #FFEB7A;
     box-shadow: 4px 6px 12px rgba(122, 92, 0, .45);
-    transform: rotate(-1.5deg);
+    transform: rotate(-1deg);
     border-radius: 2px;
   }
   .note h2 { margin: 0 0 14px; font-size: 18px; color: #5a4a00; }
   .memo {
-    display: block; width: 100%; min-height: 200px; box-sizing: border-box;
-    border: none; outline: none; resize: none; background: transparent;
+    display: block; flex: 1 1 auto; width: 100%; min-height: 120px;
+    border: none; outline: none; resize: none; overflow: hidden; background: transparent;
     font-family: inherit; font-size: 16px; line-height: 1.6; color: #3d3300;
   }
   .memo::placeholder { color: #a89a4a; }
@@ -36,7 +40,13 @@
   const memo = document.getElementById("memo");
   memo.value = localStorage.getItem(KEY) || "";
 
-  function fit() { memo.style.height = "auto"; memo.style.height = Math.max(200, memo.scrollHeight) + "px"; }
+  // 글 길이에 맞춰 칸 높이를 늘리고, 짧을 땐 포스트잇 전체를 채움
+  function fit() {
+    memo.style.flex = "none"; memo.style.height = "auto"; memo.style.minHeight = "0";
+    const h = Math.max(120, memo.scrollHeight);
+    memo.style.flex = ""; memo.style.height = ""; memo.style.minHeight = h + "px";
+  }
+  window.addEventListener("resize", fit);   // 너비가 바뀌면 줄바꿈이 달라지므로 다시 맞춤
   memo.addEventListener("input", () => { localStorage.setItem(KEY, memo.value); fit(); });
   fit();
 
