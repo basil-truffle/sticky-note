@@ -12,15 +12,14 @@
   body { padding: 16px; }
 
   /* 구름처럼 볼록볼록한 윤곽선 (기울이지 않음). 임베드 칸 너비에 자동으로 맞춰짐
-     모양은 아래 스크립트가 크기에 맞춰 마스크로 그려요. 그림자는 모양을 따라가도록 drop-shadow 사용 */
+     모양은 아래 스크립트가 크기에 맞춰 마스크로 그려요. 그림자 없이 납작하게 */
   .box {
     position: relative; width: 100%; min-height: calc(100vh - 32px);
     display: flex; flex-direction: column;
-    filter: drop-shadow(4px 6px 8px rgba(0, 140, 170, .35));
   }
   .edge, .fill { position: absolute; pointer-events: none; }
-  .edge { inset: 0; background: #7ADCF0; }        /* 하늘색 윤곽선 */
-  .fill { inset: 3px; background: #BDF5FF; }       /* 안쪽 면 */
+  .edge { inset: 0; background: #111; }           /* 얇은 검은 윤곽선 */
+  .fill { inset: 1.5px; background: #BDF5FF; }     /* 안쪽 면 (선 굵기 1.5px) */
   .content { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; padding: var(--pad, 36px); }
   .head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; gap: 10px; }
   h2 { margin: 0; font-size: 18px; color: #00262e; }
@@ -138,10 +137,9 @@
      안쪽 사각형 둘레를 따라 같은 크기의 원을 겹쳐 놓고, 그 합집합을 마스크로 써서 볼록볼록한 모양을 만듦 */
   const edge = document.getElementById("edge"), fill = document.getElementById("fill");
   let last = "";
-  function cloudMask(w, h, r, o) {           // o: 안쪽으로 줄인 만큼(px)
+  function cloudMask(w, h, r, o, nx, ny) {   // o: 안쪽으로 줄인 만큼(px), nx/ny: 가로/세로 볼록 원 개수
     const R = r - o, layers = [], sizes = [], poses = [];
-    const nx = Math.max(2, Math.ceil((w - 2 * r) / (1.6 * r)) + 1), sx = (w - 2 * r) / (nx - 1);
-    const ny = Math.max(2, Math.ceil((h - 2 * r) / (1.6 * r)) + 1), sy = (h - 2 * r) / (ny - 1);
+    const sx = (w - 2 * r) / (nx - 1), sy = (h - 2 * r) / (ny - 1);
     const pts = [];
     for (let k = 0; k < nx; k++) { pts.push([r + k * sx, r]); pts.push([r + k * sx, h - r]); }
     for (let k = 1; k < ny - 1; k++) { pts.push([r, r + k * sy]); pts.push([w - r, r + k * sy]); }
@@ -160,16 +158,24 @@
       el.style[k("Position")] = m.pos; el.style[k("Repeat")] = "no-repeat";
     });
   }
+  const K = 1.45;                                   // 이웃한 원 사이 간격 = 반지름 × 1.45 (적당히 겹쳐 골이 얕음)
+  const bumps = (len, r) => {                       // 길이 len 에 들어갈 원 개수 (간격이 지름을 넘지 않게)
+    let k = Math.max(1, Math.round((len - 2 * r) / (K * r)));
+    while ((len - 2 * r) / k > 1.9 * r) k++;
+    return k + 1;
+  };
   function layout() {
     const w = box.offsetWidth, h = box.offsetHeight;
-    const r0 = Math.max(30, Math.min(110, w / 5));            // 볼록한 원의 크기: 박스 너비에 비례 (개수는 줄고 크기는 커짐)
-    const r = Math.max(10, Math.min(r0, h / 4));              // 박스가 낮으면 원도 같이 작아짐
+    const n0 = Math.max(3, Math.round(w / 140));    // 보통 너비에서는 한 변에 3개
+    const r0 = w / (2 + K * (n0 - 1));              // 그 개수에 딱 맞는 원 크기
+    const r = Math.max(10, Math.min(r0, h / (2 + 2 * K)));   // 세로도 3개가 들어가도록 박스가 낮으면 원도 같이 작아짐
     const key = [w, h, r0].join();
-    if (key === last || w < 4 * r) return;
+    if (key === last || w < 3 * r) return;
     last = key;
-    box.style.setProperty("--pad", Math.round(r0 * 0.4 + 12) + "px");   // 글자가 골(들어간 부분)에 닿지 않게 여백
-    applyMask(edge, cloudMask(w, h, r, 0));
-    applyMask(fill, cloudMask(w, h, r, 3));
+    const nx = bumps(w, r), ny = bumps(h, r);
+    box.style.setProperty("--pad", Math.round(r0 * 0.3 + 12) + "px");   // 글자가 골(들어간 부분)에 닿지 않게 여백
+    applyMask(edge, cloudMask(w, h, r, 0, nx, ny));
+    applyMask(fill, cloudMask(w, h, r, 1.5, nx, ny));
   }
   new ResizeObserver(layout).observe(box);
   layout();
