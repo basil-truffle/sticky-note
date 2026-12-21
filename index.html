@@ -20,12 +20,15 @@
     font-family: inherit; font-size: 16px; line-height: 1.6; color: #3d3300;
   }
   .memo::placeholder { color: #a89a4a; }
+  .bar { height: 22px; margin-top: 8px; font-size: 13px; color: #7a5c00; display: flex; justify-content: flex-end; gap: 10px; }
+  .bar button { border: none; background: transparent; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
 </style>
 </head>
 <body>
   <div class="note">
     <h2>TODAY</h2>
     <textarea class="memo" id="memo" placeholder="메모를 입력하세요"></textarea>
+    <div class="bar" id="bar"><button id="clear">전체 지우기</button></div>
   </div>
 
 <script>
@@ -36,6 +39,35 @@
   function fit() { memo.style.height = "auto"; memo.style.height = Math.max(200, memo.scrollHeight) + "px"; }
   memo.addEventListener("input", () => { localStorage.setItem(KEY, memo.value); fit(); });
   fit();
+
+  // 전체 지우기: Shift+Backspace 또는 버튼. 실수 방지를 위해 5초간 되돌리기 제공
+  const bar = document.getElementById("bar");
+  const clearBtn = document.getElementById("clear");
+  let backup = "", timer;
+
+  function clearAll() {
+    if (!memo.value) return;
+    backup = memo.value;
+    memo.value = "";
+    localStorage.setItem(KEY, "");
+    fit();
+    bar.innerHTML = '<span>지웠어요</span><button id="undo">되돌리기</button>';
+    document.getElementById("undo").onclick = () => {
+      memo.value = backup;
+      localStorage.setItem(KEY, backup);
+      fit(); resetBar();
+    };
+    clearTimeout(timer);
+    timer = setTimeout(resetBar, 5000);
+  }
+  function resetBar() {
+    bar.innerHTML = '<button id="clear">전체 지우기</button>';
+    document.getElementById("clear").onclick = clearAll;
+  }
+  clearBtn.onclick = clearAll;
+  memo.addEventListener("keydown", e => {
+    if (e.key === "Backspace" && e.shiftKey) { e.preventDefault(); clearAll(); }
+  });
 </script>
 </body>
 </html>
