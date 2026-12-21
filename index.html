@@ -17,22 +17,29 @@
     transform: rotate(-1deg);
     border-radius: 10px;
   }
-  .note h2 { margin: 0 0 14px; font-size: 18px; color: #5a4a00; }
+  .head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; }
+  .note h2 { margin: 0; font-size: 18px; color: #5a4a00; }
   .memo {
     display: block; flex: 1 1 auto; width: 100%; min-height: 120px;
     border: none; outline: none; resize: none; overflow: hidden; background: transparent;
     font-family: inherit; font-size: 16px; line-height: 1.6; color: #3d3300;
   }
   .memo::placeholder { color: #a89a4a; }
-  .bar { height: 22px; margin-top: 8px; font-size: 13px; color: #7a5c00; display: flex; justify-content: flex-end; gap: 10px; }
-  .bar button { border: none; background: transparent; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+  .undo {
+    border: none; background: transparent; padding: 2px 0 2px 10px; font: inherit; font-size: 13px;
+    color: #7a5c00; text-decoration: underline; cursor: pointer;
+  }
+  .undo:disabled { opacity: .35; text-decoration: none; cursor: default; }
+  .undo:focus-visible { outline: 2px solid #7a5c00; outline-offset: 2px; border-radius: 4px; }
 </style>
 </head>
 <body>
   <div class="note">
-    <h2>MEMO</h2>
+    <div class="head">
+      <h2>MEMO</h2>
+      <button type="button" class="undo" id="undo" disabled>되돌리기</button>
+    </div>
     <textarea class="memo" id="memo" placeholder="메모를 입력하세요"></textarea>
-    <div class="bar" id="bar"></div>
   </div>
 
 <script>
@@ -47,31 +54,32 @@
     memo.style.flex = ""; memo.style.height = ""; memo.style.minHeight = h + "px";
   }
   window.addEventListener("resize", fit);   // 너비가 바뀌면 줄바꿈이 달라지므로 다시 맞춤
-  memo.addEventListener("input", () => { localStorage.setItem(KEY, memo.value); fit(); });
-  fit();
+  const undoBtn = document.getElementById("undo");
+  const BKEY = "sticky-memo-backup";
+  let backup = localStorage.getItem(BKEY) || "";
 
-  // Backspace: 내용 전체 삭제. 실수 방지를 위해 5초간 되돌리기 제공
-  const bar = document.getElementById("bar");
-  let backup = "", timer;
+  // 되돌리기는 항상 보이고, 지운 내용이 있고 메모가 비어 있을 때만 눌림
+  function updateUndo() { undoBtn.disabled = !(backup && memo.value === ""); }
 
+  memo.addEventListener("input", () => { localStorage.setItem(KEY, memo.value); fit(); updateUndo(); });
+  fit(); updateUndo();
+
+  // Backspace: 내용 전체 삭제 (지운 내용은 백업해 둠)
   function clearAll() {
     if (!memo.value) return;
     backup = memo.value;
+    localStorage.setItem(BKEY, backup);
     memo.value = "";
     localStorage.setItem(KEY, "");
-    fit();
-    bar.innerHTML = '<span>지웠어요</span><button id="undo">되돌리기</button>';
-    document.getElementById("undo").onclick = () => {
-      memo.value = backup;
-      localStorage.setItem(KEY, backup);
-      fit(); resetBar();
-    };
-    clearTimeout(timer);
-    timer = setTimeout(resetBar, 5000);
+    fit(); updateUndo();
   }
-  function resetBar() {
-    bar.innerHTML = "";
-  }
+  undoBtn.addEventListener("click", () => {
+    if (undoBtn.disabled) return;
+    memo.value = backup;
+    localStorage.setItem(KEY, backup);
+    backup = ""; localStorage.removeItem(BKEY);
+    fit(); updateUndo(); memo.focus();
+  });
   memo.addEventListener("keydown", e => {
     if (e.key === "Backspace") { e.preventDefault(); clearAll(); }
   });
