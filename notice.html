@@ -17,9 +17,7 @@
     position: relative; width: 100%; min-height: calc(100vh - 32px);
     display: flex; flex-direction: column;
   }
-  .edge, .fill { position: absolute; pointer-events: none; }
-  .edge { inset: 0; background: #111; }           /* 얇은 검은 윤곽선 */
-  .fill { inset: 1.5px; background: #BDF5FF; }     /* 안쪽 면 (선 굵기 1.5px) */
+  .cloud { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   .content { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; padding: var(--pad, 36px); }
   .head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; gap: 10px; }
   h2 { margin: 0; font-size: 18px; color: #00262e; }
@@ -53,8 +51,7 @@
 </head>
 <body>
   <div class="box" id="box">
-    <div class="edge" id="edge"></div>
-    <div class="fill" id="fill"></div>
+    <svg class="cloud" id="cloud" aria-hidden="true"></svg>
     <div class="content">
     <div class="head">
       <h2>NOTICE</h2>
@@ -134,48 +131,42 @@
   renderView();
 
   /* ---- 구름 윤곽선 그리기 ----
-     안쪽 사각형 둘레를 따라 같은 크기의 원을 겹쳐 놓고, 그 합집합을 마스크로 써서 볼록볼록한 모양을 만듦 */
-  const edge = document.getElementById("edge"), fill = document.getElementById("fill");
+     안쪽 사각형 둘레를 따라 같은 크기의 원을 겹쳐 놓고 SVG 벡터로 그림.
+     (마스크 두 장을 겹치던 이전 방식은 윈도우의 125%·150% 같은 화면 배율에서 선 두께가 들쭉날쭉했음)
+     같은 도형을 ① 선 굵기 2배짜리 테두리+면 ② 면만, 순서로 겹쳐 그리면 바깥쪽 절반만 남아
+     어느 부분에서나 선 굵기가 똑같고 안티앨리어싱도 한 번에 처리됨 */
+  const cloud = document.getElementById("cloud");
+  const SW = 1.5, EDGE = "#111", FILL = "#BDF5FF";
   let last = "";
-  function cloudMask(w, h, r, o, nx, ny) {   // o: 안쪽으로 줄인 만큼(px), nx/ny: 가로/세로 볼록 원 개수
-    const R = r - o, layers = [], sizes = [], poses = [];
-    const sx = (w - 2 * r) / (nx - 1), sy = (h - 2 * r) / (ny - 1);
-    const pts = [];
+  const f = n => +n.toFixed(2);
+  function shapes(w, h, r, nx, ny, extra) {   // nx/ny: 가로/세로 볼록 원 개수. 도형은 선 굵기만큼 안쪽에 둠
+    const R = r - SW, sx = (w - 2 * r) / (nx - 1), sy = (h - 2 * r) / (ny - 1), pts = [];
     for (let k = 0; k < nx; k++) { pts.push([r + k * sx, r]); pts.push([r + k * sx, h - r]); }
     for (let k = 1; k < ny - 1; k++) { pts.push([r, r + k * sy]); pts.push([w - r, r + k * sy]); }
-    pts.forEach(([x, y]) => {
-      layers.push(`radial-gradient(circle ${R}px at ${x - o}px ${y - o}px, #000 ${R - 0.75}px, transparent ${R}px)`);
-      sizes.push("100% 100%"); poses.push("0 0");
-    });
-    layers.push("linear-gradient(#000, #000)");   // 가운데 사각형
-    sizes.push(`${w - 2 * r}px ${h - 2 * r}px`); poses.push(`${r - o}px ${r - o}px`);
-    return { image: layers.join(","), size: sizes.join(","), pos: poses.join(",") };
-  }
-  function applyMask(el, m) {
-    ["", "webkit"].forEach(pre => {
-      const k = n => pre ? "webkitMask" + n : "mask" + n;
-      el.style[k("Image")] = m.image; el.style[k("Size")] = m.size;
-      el.style[k("Position")] = m.pos; el.style[k("Repeat")] = "no-repeat";
-    });
+    const circles = pts.map(([x, y]) => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(R)}"/>`).join("");
+    return `<g ${extra}>${circles}<rect x="${f(r)}" y="${f(r)}" width="${f(w - 2 * r)}" height="${f(h - 2 * r)}"/></g>`;
   }
   const K = 1.45;                                   // 이웃한 원 사이 간격 = 반지름 × 1.45 (적당히 겹쳐 골이 얕음)
   const bumps = (len, r) => {                       // 길이 len 에 들어갈 원 개수 (간격이 지름을 넘지 않게)
     let k = Math.max(1, Math.round((len - 2 * r) / (K * r)));
-    while ((len - 2 * r) / k > 1.9 * r) k++;
+    while ((len - 2 * r) / k > 1.9 * (r - SW)) k++;
     return k + 1;
   };
   function layout() {
-    const w = box.offsetWidth, h = box.offsetHeight;
+    const rc = box.getBoundingClientRect(), w = rc.width, h = rc.height;   // 소수점 크기 그대로 사용
     const n0 = Math.max(3, Math.round(w / 140));    // 보통 너비에서는 한 변에 3개
     const r0 = w / (2 + K * (n0 - 1));              // 그 개수에 딱 맞는 원 크기
     const r = Math.max(10, Math.min(r0, h / (2 + 2 * K)));   // 세로도 3개가 들어가도록 박스가 낮으면 원도 같이 작아짐
-    const key = [w, h, r0].join();
+    const key = [f(w), f(h), f(r0)].join();
     if (key === last || w < 3 * r) return;
     last = key;
     const nx = bumps(w, r), ny = bumps(h, r);
     box.style.setProperty("--pad", Math.round(r0 * 0.3 + 12) + "px");   // 글자가 골(들어간 부분)에 닿지 않게 여백
-    applyMask(edge, cloudMask(w, h, r, 0, nx, ny));
-    applyMask(fill, cloudMask(w, h, r, 1.5, nx, ny));
+    cloud.setAttribute("viewBox", `0 0 ${f(w)} ${f(h)}`);
+    cloud.setAttribute("preserveAspectRatio", "none");
+    cloud.innerHTML =
+      shapes(w, h, r, nx, ny, `fill="${FILL}" stroke="${EDGE}" stroke-width="${2 * SW}" stroke-linejoin="round"`) +
+      shapes(w, h, r, nx, ny, `fill="${FILL}" stroke="none"`);
   }
   new ResizeObserver(layout).observe(box);
   layout();
