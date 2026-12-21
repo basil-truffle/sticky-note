@@ -110,6 +110,7 @@
   const PLAIN = (() => { const t = document.createElement("div"); t.contentEditable = "plaintext-only"; return t.contentEditable === "plaintext-only" ? "plaintext-only" : "true"; })();
   const readText = el => el.innerText.replace(/\n$/, "");
   function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} }
+  if (localStorage.getItem(KEY) === null) save();   // 처음 열었을 때도 저장해 두어 D-day 페이지가 읽을 수 있게 함
 
   /* ---- 월별 접기/펼치기 ----
      기본: 오늘 날짜 기준 이번 달부터 3개월(연말에는 다음 해 1·2월까지)만 펼침, 나머지는 접힘.

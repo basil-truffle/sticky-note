@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D-DAY</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; }
+  body { padding: 2px; font-family: "Pretendard", -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: #37352f; }
+
+  /* 임베드 칸 너비 100%에 맞춰지는 카드 */
+  .card { border: 1px solid #e3e2e0; border-radius: 10px; background: #fff; overflow: hidden; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 12px 16px 8px; }
+  .top h1 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+  .top .today { font-size: 12px; color: #9b9a97; white-space: nowrap; }
+
+  .hero { display: flex; align-items: center; gap: clamp(12px, 4vw, 20px); padding: 8px 16px 18px; }
+  .hero .badge { flex: none; font-size: clamp(30px, 11vw, 44px); font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+  .hero .info { min-width: 0; }
+  .hero .name { font-size: 17px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .hero .meta { margin-top: 4px; font-size: 13px; color: #787774; }
+
+  .list { border-top: 1px solid #e3e2e0; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 9px 16px; }
+  .item + .item { border-top: 1px solid #f1f1ef; }
+  .pill { flex: none; min-width: 62px; padding: 3px 8px; border-radius: 999px; text-align: center; font-size: 12px; font-weight: 700; }
+  .item .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+  .item .date { flex: none; font-size: 12px; color: #9b9a97; white-space: nowrap; }
+
+  /* 상태별 색: 예정 / 오늘 / 진행 중 / 종료 */
+  .up { color: #0b7285; } .pill.up { background: #e3f8fc; }
+  .dd { color: #c92a2a; } .pill.dd { background: #ffe3e3; }
+  .on { color: #087f5b; } .pill.on { background: #e6fcf5; }
+  .past { color: #787774; } .pill.past { background: #f1f1ef; }
+
+  .more { display: block; width: 100%; border: none; border-top: 1px solid #f1f1ef; background: transparent; padding: 9px 16px; font: inherit; font-size: 12px; color: #787774; text-align: left; cursor: pointer; }
+  .more:hover { background: #f7f7f5; }
+  .empty { padding: 8px 16px 20px; color: #787774; line-height: 1.6; }
+  .empty b { display: block; margin-bottom: 4px; color: #37352f; font-size: 15px; }
+
+  @media (max-width: 340px) { .item .date { display: none; } }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="top"><h1>행사 D-DAY</h1><span class="today" id="today"></span></div>
+    <div id="body"></div>
+  </div>
+
+<script>
+  const KEY = "timeline-v2", DAY = 86400000, SHOW = 4;   // 대표 행사 아래에 기본으로 보여줄 개수
+  const state = { all: false, past: false };
+
+  const parse = v => { if (!v) return null; const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d); };
+  const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+  const days = (a, b) => Math.round((a - b) / DAY);
+  const md = d => `${d.getMonth() + 1}.${d.getDate()}`;
+  const range = it => it.s.getTime() === it.e.getTime() ? md(it.s) : `${md(it.s)}~${md(it.e)}`;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+  // 타임라인에 저장된 행사(제목 + 날짜)를 가져옴
+  function collect() {
+    let data;
+    try { data = JSON.parse(localStorage.getItem(KEY)); } catch (_) { data = null; }
+    if (!Array.isArray(data)) return null;
+    const out = [];
+    data.forEach(r => {
+      if (r.t !== "e") return;
+      const s = parse(r.s || r.e), e0 = parse(r.e || r.s);
+      if (!s) return;                                        // 날짜 없는 행사는 건너뜀
+      out.push({ title: (r.x || "").split("\n")[0].trim() || "(제목 없음)", s, e: e0 && e0 >= s ? e0 : s });
+    });
+    return out;
+  }
+
+  // 오늘 기준 상태와 표시 글자
+  function status(it, t) {
+    if (it.e < t) return { cls: "past", text: `D+${days(t, it.e)}`, kind: "past" };
+    if (it.s > t) return { cls: "up", text: `D-${days(it.s, t)}`, kind: "up" };
+    if (it.s.getTime() === t.getTime()) return { cls: "dd", text: "D-DAY", kind: "on" };
+    return { cls: "on", text: "진행 중", kind: "on" };
+  }
+
+  function render() {
+    const t = today(), box = document.getElementById("body");
+    document.getElementById("today").textContent =
+      `${t.getMonth() + 1}.${t.getDate()} (${"일월화수목금토"[t.getDay()]})`;
+    box.textContent = "";
+
+    const items = collect();
+    if (!items) {
+      const e = el("div", "empty"); e.append(el("b", null, "타임라인 정보가 아직 없어요"), el("span", null, "타임라인 표에서 행사 날짜를 고르면 여기에 D-day가 표시돼요."));
+      box.appendChild(e); return;
+    }
+    const list = items.map(it => ({ ...it, st: status(it, t) }));
+    const active = list.filter(i => i.st.kind !== "past")
+      .sort((a, b) => (a.s > t ? 1 : 0) - (b.s > t ? 1 : 0) || (a.s > t ? a.s - b.s : a.e - b.e) || a.s - b.s);   // 진행 중 먼저, 그다음 가까운 순
+    const past = list.filter(i => i.st.kind === "past").sort((a, b) => b.e - a.e);
+
+    if (!active.length) {
+      const e = el("div", "empty"); e.append(el("b", null, "예정된 행사가 없어요"), el("span", null, "타임라인에 새 행사 날짜를 등록하면 여기에 나타나요."));
+      box.appendChild(e);
+    } else {
+      const h = active[0], hero = el("div", "hero");
+      hero.appendChild(el("div", "badge " + h.st.cls, h.st.text));
+      const info = el("div", "info");
+      info.append(el("div", "name", h.title), el("div", "meta", range(h) + (h.st.text === "진행 중" ? ` · ${days(h.e, t) === 0 ? "오늘 종료" : days(h.e, t) + "일 남음"}` : "")));
+      hero.appendChild(info); box.appendChild(hero);
+
+      const rest = active.slice(1), shown = state.all ? rest : rest.slice(0, SHOW);
+      if (rest.length) {
+        const ls = el("div", "list");
+        shown.forEach(i => ls.appendChild(row(i)));
+        if (rest.length > SHOW) {
+          const b = el("button", "more", state.all ? "접기" : `다음 행사 ${rest.length - SHOW}개 더 보기`);
+          b.type = "button"; b.addEventListener("click", () => { state.all = !state.all; render(); });
+          ls.appendChild(b);
+        }
+        box.appendChild(ls);
+      }
+    }
+    if (past.length) {
+      const ls = el("div", "list");
+      const b = el("button", "more", state.past ? "지난 행사 접기" : `지난 행사 ${past.length}개 보기`);
+      b.type = "button"; b.addEventListener("click", () => { state.past = !state.past; render(); });
+      ls.appendChild(b);
+      if (state.past) past.forEach(i => ls.appendChild(row(i)));
+      box.appendChild(ls);
+    }
+  }
+  function row(i) {
+    const r = el("div", "item");
+    r.append(el("span", "pill " + i.st.cls, i.st.text), el("span", "name", i.title), el("span", "date", range(i)));
+    return r;
+  }
+
+  render();
+  window.addEventListener("storage", e => { if (e.key === KEY || e.key === null) render(); });   // 타임라인을 고치면 바로 반영
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+  setInterval(render, 60 * 1000);                                                              // 자정이 지나면 D-day 숫자가 바뀜
+</script>
+</body>
+</html>
