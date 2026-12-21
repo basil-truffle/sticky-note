@@ -13,7 +13,7 @@
   .wrap { border: 1px solid #e3e2e0; border-radius: 10px; overflow: hidden; background: #fff; }
   table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
   col.date { width: clamp(70px, 22vw, 104px); }
-  col.del { width: 34px; }
+  col.chk { width: 34px; }
   tbody tr:not(:first-child) td { border-top: 1px solid #e3e2e0; }   /* 접힌 줄이 있어도 선이 겹치지 않게 위쪽 선만 사용 */
   td { padding: 7px 10px; background: #fff; line-height: 1.5; word-break: break-word; overflow-wrap: anywhere; }
   .title { outline: none; cursor: text; white-space: pre-wrap; }
@@ -57,12 +57,23 @@
   }
   .addm:hover { background: #f7f7f5; color: #37352f; }
   .addm:focus-visible { outline: 2px solid #2383e2; outline-offset: -2px; }
-  td.x { padding: 0; width: 34px; text-align: center; vertical-align: middle; }
-  .del {
-    width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent; color: #b4b3af;
-    font: inherit; font-size: 17px; line-height: 1; cursor: pointer; padding: 0;
+  td.k { padding: 0; text-align: center; vertical-align: middle; }
+  td.k input, .mrow input.k { width: 16px; height: 16px; margin: 0; accent-color: #d44c47; cursor: pointer; vertical-align: middle; }
+  .mrow input.k { flex: none; margin: 0 6px 0 8px; }
+  tr.e.picked td { background: #fdf3f2; }
+  .rmbar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #fdf3f2;
+    border-bottom: 1px solid #f3d6d4; font-size: 13px; color: #8c3a36;
   }
-  .del:hover, .del:focus-visible { background: #fdebec; color: #d44c47; outline: none; }
+  .rmbar[hidden] { display: none; }
+  .rmbar .sp { flex: 1 1 auto; }
+  .rmbar button {
+    border: 1px solid #e3e2e0; background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; color: #37352f; cursor: pointer;
+  }
+  .rmbar button.go { background: #d44c47; border-color: #d44c47; color: #fff; font-weight: 600; }
+  .rmbar button.go:disabled { background: #eab5b2; border-color: #eab5b2; cursor: default; }
+  .rmbar button:focus-visible { outline: 2px solid #2383e2; outline-offset: 2px; }
+  td.hh { padding: 0 10px 0 10px; }
   td.d { padding: 4px 4px 4px 6px; border-right: 1px solid #e3e2e0; }
   tr.h td, tr.m td { background: #f1f1ef; font-weight: 600; }
 
@@ -92,11 +103,11 @@
 </style>
 </head>
 <body>
-  <div class="wrap"><table>
-    <colgroup><col class="date"><col><col class="del"></colgroup>
+  <div class="wrap"><div class="rmbar" id="rmbar" hidden><span id="rmcount">삭제할 행사를 선택하세요</span><span class="sp"></span><button type="button" id="rmcancel">취소</button><button type="button" class="go" id="rmdo" disabled>삭제</button></div><table>
+    <colgroup><col class="chk" id="chkcol"><col class="date"><col></colgroup>
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
-  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 행사 오른쪽 ×: 그 행사 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 제목 줄·월 줄 ⋯ → 행사 제거: 체크한 행사를 한 번에 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="menu" id="menu" role="menu"></div>
 
@@ -197,6 +208,7 @@
         b.setAttribute("aria-label", (row.x || "이 달") + (open ? " 접기" : " 펼치기"));
       } else if (row.t === "e") tr.hidden = !open;
     });
+    updateBar();                                   // 제거 모드면 선택 개수 다시 계산(접힌 줄은 제외)
   }
   function stepRow(i, dir) {                       // 접힌 줄은 건너뛰고 다음/이전 줄 찾기
     let j = i + dir;
@@ -286,6 +298,46 @@
     return at;
   }
 
+  /* ---- 행사 제거 모드: 행사 맨 앞에 체크박스가 뜨고, 여러 개 골라 한 번에 삭제 ---- */
+  let removing = false;
+  const picked = new Set();                       // 선택된 행(객체)
+  const rmbar = document.getElementById("rmbar"), rmcount = document.getElementById("rmcount"), rmdo = document.getElementById("rmdo");
+  const chkcol = document.getElementById("chkcol");
+  const visiblePicked = () => data.filter((r, i) => r.t === "e" && picked.has(r) && tbody.children[i] && !tbody.children[i].hidden);
+  function updateBar() {
+    if (!removing) return;
+    const n = visiblePicked().length;
+    rmcount.textContent = n ? `${n}개 선택됨` : "삭제할 행사를 선택하세요";
+    rmdo.disabled = !n; rmdo.textContent = n ? `삭제 (${n})` : "삭제";
+    let m = null, tot = 0, on = 0;
+    const flush = () => { if (m) { m.checked = tot > 0 && on === tot; m.indeterminate = on > 0 && on < tot; m.disabled = !tot; } };
+    [...tbody.children].forEach((tr, i) => {
+      const row = data[i];
+      if (row.t === "m") { flush(); m = tr.querySelector("input.k"); tot = on = 0; }
+      else if (row.t === "e") {
+        const c = picked.has(row);
+        tr.classList.toggle("picked", c);
+        const cb = tr.querySelector("input.k"); if (cb) cb.checked = c;
+        tot++; if (c) on++;
+      }
+    });
+    flush();
+  }
+  function startRemove(openGroup) {
+    removing = true; picked.clear();
+    if (openGroup) openMap.set(openGroup, true);
+    render();
+  }
+  function stopRemove() { removing = false; picked.clear(); render(); }
+  document.getElementById("rmcancel").addEventListener("click", stopRemove);
+  rmdo.addEventListener("click", () => {
+    const del = new Set(visiblePicked());
+    if (!del.size) return;
+    data = data.filter(r => !del.has(r));
+    save(); stopRemove();
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && removing && !menuBtn && !cur) stopRemove(); });
+
   const menu = document.getElementById("menu");
   let menuBtn = null;
   function closeMenu() { menu.classList.remove("open"); if (menuBtn) menuBtn.classList.remove("on"); menuBtn = null; }
@@ -301,6 +353,11 @@
       if (o.cls) b.className = o.cls;
       b.addEventListener("click", () => fn(b)); menu.appendChild(b); return b;
     };
+    if (row.t === "h") {                           // 제목 줄 메뉴: 행사 제거 / 월 추가
+      add("행사 제거", () => { closeMenu(); startRemove(null); });
+      add("＋ 월 추가", () => { closeMenu(); insertMonth(data.length, nextMonthName()); });
+      return placeMenu(btn);
+    }
     add("＋ 이 달에 행사 추가", () => {
       closeMenu(); openMap.set(row, true);
       data.splice(end, 0, {t:"e", s:"", e:"", x:""}); save(); render(); focusRow(end);
@@ -309,6 +366,11 @@
     menu.appendChild(document.createElement("hr"));
     add("↑ 위로 이동", () => { closeMenu(); const at = moveGroup(i, -1); save(); render(); if (at != null) focusRow(at); }, {off: !hasPrev});
     add("↓ 아래로 이동", () => { closeMenu(); const at = moveGroup(i, 1); save(); render(); if (at != null) focusRow(at); }, {off: !hasNext});
+    menu.appendChild(document.createElement("hr"));
+    add("행사 제거", () => { closeMenu(); startRemove(row); });
+    placeMenu(btn);
+  }
+  function placeMenu(btn) {
     menu.classList.add("open");
     const r = btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
     let left = Math.max(4, Math.min(r.right + scrollX - w, innerWidth - w - 4 + scrollX));
@@ -323,6 +385,9 @@
   function render() {
     closePop(); closeMenu();
     computeDefaults();
+    const COLS = removing ? 3 : 2;                  // 제거 모드에선 맨 앞에 체크박스 칸이 하나 더 생김
+    chkcol.style.display = removing ? "" : "none";
+    rmbar.hidden = !removing;
     tbody.innerHTML = "";
     const counts = [];                              // 월 그룹별 행사 개수
     let g = -1;
@@ -332,45 +397,52 @@
       const tr = document.createElement("tr");
       tr.className = row.t;
       let title;
-      if (row.t === "m") {
+      if (row.t === "m" || row.t === "h") {
         const td = document.createElement("td");
-        td.className = "mh"; td.colSpan = 3;
+        td.className = row.t === "m" ? "mh" : "hh"; td.colSpan = COLS;
         const wrap = document.createElement("div"); wrap.className = "mrow";
-        const chev = document.createElement("button"); chev.type = "button"; chev.className = "chev";
-        const toggle = () => { openMap.set(row, !isOpen(row)); applyVisibility(); };
-        chev.addEventListener("click", toggle);
         title = document.createElement("span"); title.className = "title";
-        const cnt = document.createElement("span"); cnt.className = "cnt";
-        cnt.textContent = counts[i] ? counts[i] + "개" : "";
-        cnt.addEventListener("click", toggle);
         const more = document.createElement("button"); more.type = "button"; more.className = "more";
-        more.textContent = "⋯"; more.setAttribute("aria-label", "월 메뉴");
+        more.textContent = "⋯"; more.setAttribute("aria-label", row.t === "m" ? "월 메뉴" : "메뉴");
         more.addEventListener("click", () => openMenu(i, more));
-        wrap.append(chev, title, cnt, more); td.appendChild(wrap); tr.appendChild(td);
+        if (row.t === "m") {
+          if (removing) {                           // 월 줄 체크박스: 그 달 행사를 한 번에 선택/해제
+            const gc = document.createElement("input"); gc.type = "checkbox"; gc.className = "k";
+            gc.setAttribute("aria-label", "이 달 행사 전체 선택");
+            gc.addEventListener("change", () => {
+              for (let j = i + 1; j < endOf(i); j++) if (data[j].t === "e") (gc.checked ? picked.add(data[j]) : picked.delete(data[j]));
+              updateBar();
+            });
+            wrap.appendChild(gc);
+          }
+          const chev = document.createElement("button"); chev.type = "button"; chev.className = "chev";
+          const toggle = () => { openMap.set(row, !isOpen(row)); applyVisibility(); };
+          chev.addEventListener("click", toggle);
+          const cnt = document.createElement("span"); cnt.className = "cnt";
+          cnt.textContent = counts[i] ? counts[i] + "개" : "";
+          cnt.addEventListener("click", toggle);
+          wrap.append(chev, title, cnt, more);
+        } else wrap.append(title, more);
+        td.appendChild(wrap); tr.appendChild(td);
       } else {
         title = document.createElement("td");
         title.className = "title";
-        if (row.t === "e") {
-          const dt = document.createElement("td");
-          dt.className = "d";
-          const btn = document.createElement("button");
-          btn.type = "button"; btn.className = "chip";
-          paintChip(btn, row);
-          btn.addEventListener("click", () => (cur && cur.i === i) ? closePop() : openPop(i, btn));
-          dt.appendChild(btn);
-          tr.appendChild(dt);
-        } else title.colSpan = 3;
-        tr.appendChild(title);
-        if (row.t === "e") {
-          const xd = document.createElement("td"); xd.className = "x";
-          const del = document.createElement("button"); del.type = "button"; del.className = "del";
-          del.textContent = "×"; del.setAttribute("aria-label", "이 행사 삭제"); del.title = "이 행사 삭제";
-          del.addEventListener("click", () => {
-            data.splice(i, 1); save(); render();
-            const j = Math.min(i, data.length - 1); if (j >= 0 && tbody.children[j] && !tbody.children[j].hidden) focusRow(j);
-          });
-          xd.appendChild(del); tr.appendChild(xd);
+        if (removing) {                             // 행사 맨 앞 체크박스
+          const kd = document.createElement("td"); kd.className = "k";
+          const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "k";
+          cb.setAttribute("aria-label", "이 행사 선택");
+          cb.addEventListener("change", () => { cb.checked ? picked.add(row) : picked.delete(row); updateBar(); });
+          kd.appendChild(cb); tr.appendChild(kd);
         }
+        const dt = document.createElement("td");
+        dt.className = "d";
+        const btn = document.createElement("button");
+        btn.type = "button"; btn.className = "chip";
+        paintChip(btn, row);
+        btn.addEventListener("click", () => (cur && cur.i === i) ? closePop() : openPop(i, btn));
+        dt.appendChild(btn);
+        tr.appendChild(dt);
+        tr.appendChild(title);
       }
       title.contentEditable = PLAIN;
       title.spellcheck = false;
