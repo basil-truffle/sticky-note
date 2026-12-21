@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notice</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; padding: 14px; background: transparent; font-family: "Pretendard", -apple-system, sans-serif; }
+
+  /* 기울이지 않은 납작한 공지 박스. 임베드 칸 너비에 자동으로 맞춰짐 */
+  .box {
+    width: 100%; min-height: calc(100vh - 28px);
+    display: flex; flex-direction: column;
+    padding: clamp(16px, 5vw, 28px);
+    background: #FFEB7A;
+    box-shadow: 4px 6px 12px rgba(122, 92, 0, .45);
+    border-radius: 10px;
+  }
+  .head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 14px; gap: 10px; }
+  h2 { margin: 0; font-size: 18px; color: #5a4a00; }
+  .actions { display: flex; align-items: center; gap: 12px; }
+  .btn {
+    border: none; background: transparent; padding: 2px 0; font: inherit; font-size: 13px;
+    color: #7a5c00; text-decoration: underline; cursor: pointer;
+  }
+  .btn.primary { font-weight: 700; color: #5a4a00; }
+  .btn:focus-visible { outline: 2px solid #7a5c00; outline-offset: 2px; border-radius: 4px; }
+
+  .view, .editor {
+    flex: 1 1 auto; width: 100%; min-height: 120px;
+    font-family: inherit; font-size: 16px; line-height: 1.65; color: #3d3300;
+  }
+  .view { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+  .view.empty { color: #a89a4a; }
+  .view a { color: #5a4a00; text-decoration: underline; }
+  .editor {
+    display: none; border: none; outline: none; resize: none; overflow: hidden;
+    background: rgba(255, 255, 255, .45); border-radius: 6px; padding: 10px 12px;
+  }
+  .editor:focus { background: rgba(255, 255, 255, .6); }
+  .stamp { margin-top: 12px; font-size: 12px; color: #8a6d00; min-height: 16px; }
+
+  .box.editing .view { display: none; }
+  .box.editing .editor { display: block; }
+  .box.editing #edit { display: none; }
+  .box:not(.editing) #save, .box:not(.editing) #cancel { display: none; }
+</style>
+</head>
+<body>
+  <div class="box" id="box">
+    <div class="head">
+      <h2>NOTICE</h2>
+      <div class="actions">
+        <button type="button" class="btn" id="edit">수정</button>
+        <button type="button" class="btn" id="cancel">취소</button>
+        <button type="button" class="btn primary" id="save">저장</button>
+      </div>
+    </div>
+    <div class="view" id="view"></div>
+    <textarea class="editor" id="editor" placeholder="공지 내용을 입력하세요" spellcheck="false"></textarea>
+    <div class="stamp" id="stamp"></div>
+  </div>
+
+<script>
+  const KEY = "notice-v1";
+  const box = document.getElementById("box");
+  const view = document.getElementById("view");
+  const editor = document.getElementById("editor");
+  const stamp = document.getElementById("stamp");
+
+  let saved = { text: "", at: 0 };
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || saved; } catch (_) {}
+
+  // 글자 안의 http(s) 주소는 눌러서 열 수 있게 링크로 바꿈 (innerHTML을 쓰지 않아 안전)
+  function renderView() {
+    view.textContent = "";
+    view.classList.toggle("empty", !saved.text);
+    if (!saved.text) { view.textContent = "공지 내용을 입력하세요. 오른쪽 위 ‘수정’을 눌러 쓸 수 있어요."; }
+    else {
+      saved.text.split(/(https?:\/\/[^\s<>"]+)/g).forEach((part, i) => {
+        if (i % 2 === 1) {
+          const a = document.createElement("a");
+          a.href = part; a.textContent = part; a.target = "_blank"; a.rel = "noopener noreferrer";
+          view.appendChild(a);
+        } else view.appendChild(document.createTextNode(part));
+      });
+    }
+    if (saved.at) {
+      const d = new Date(saved.at), p = n => String(n).padStart(2, "0");
+      stamp.textContent = `마지막 저장 ${d.getMonth() + 1}.${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    } else stamp.textContent = "";
+  }
+
+  // 글 길이에 맞춰 편집칸 높이를 늘리고, 짧을 땐 박스 전체를 채움
+  function fit() {
+    editor.style.flex = "none"; editor.style.height = "auto"; editor.style.minHeight = "0";
+    const h = Math.max(120, editor.scrollHeight);
+    editor.style.flex = ""; editor.style.height = ""; editor.style.minHeight = h + "px";
+  }
+  window.addEventListener("resize", () => { if (box.classList.contains("editing")) fit(); });
+  editor.addEventListener("input", fit);
+
+  function startEdit() {
+    editor.value = saved.text;
+    box.classList.add("editing");
+    fit(); editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+  }
+  function stopEdit() { box.classList.remove("editing"); renderView(); }
+  function save() {
+    saved = { text: editor.value.replace(/\s+$/, ""), at: Date.now() };
+    try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {}
+    stopEdit();
+  }
+
+  document.getElementById("edit").addEventListener("click", startEdit);
+  document.getElementById("save").addEventListener("click", save);
+  document.getElementById("cancel").addEventListener("click", stopEdit);
+  editor.addEventListener("keydown", e => {
+    if (e.isComposing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); save(); }   // Ctrl/Cmd+Enter: 저장
+    else if (e.key === "Escape") { e.preventDefault(); stopEdit(); }                      // Esc: 취소
+  });
+
+  renderView();
+</script>
+</body>
+</html>
