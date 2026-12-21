@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timeline</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; }
+  body { padding: 2px; font-family: "Pretendard", -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: #37352f; }
+
+  /* 표는 항상 임베드 칸 너비 100% */
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  td {
+    padding: 7px 10px; border: 1px solid #e3e2e0; background: #fff;
+    line-height: 1.5; word-break: break-word; overflow-wrap: anywhere;
+    outline: none; cursor: text;
+  }
+  td:focus { box-shadow: inset 0 0 0 2px #2383e2; }
+  tr.h td, tr.m td { background: #f1f1ef; font-weight: 600; }
+  .hint { margin: 8px 2px 0; font-size: 12px; color: #9b9a97; line-height: 1.5; }
+
+  @media (max-width: 360px) { body { font-size: 13px; } td { padding: 6px 8px; } }
+</style>
+</head>
+<body>
+  <table><tbody id="rows"></tbody></table>
+  <p class="hint">칸을 클릭해서 바로 수정 · Enter: 아래에 줄 추가 · Shift+Enter: 월 구분 줄 추가 · 빈 줄에서 Backspace: 줄 삭제</p>
+
+<script>
+  const KEY = "timeline-v1";
+  const ev = "1.1~1.8 행사 제목";
+  const defaults = [
+    {t:"h", x:"2027-1학기 타임라인"},
+    {t:"m", x:"1월"}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev},
+    {t:"m", x:"2월"}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev},
+    {t:"m", x:"3월"}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev},
+    {t:"m", x:"4월"}, {t:"e", x:ev},
+    {t:"m", x:"5월"}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev},
+    {t:"m", x:"6월"}, {t:"e", x:ev},
+    {t:"m", x:"7월"}, {t:"e", x:ev},
+    {t:"m", x:"8월"}, {t:"e", x:ev}, {t:"e", x:ev}
+  ];
+  let data;
+  try { data = JSON.parse(localStorage.getItem(KEY)) || defaults; } catch (_) { data = defaults; }
+  const tbody = document.getElementById("rows");
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} }
+
+  function focusRow(i, atEnd = true) {
+    const td = tbody.children[i] && tbody.children[i].firstChild;
+    if (!td) return;
+    td.focus();
+    const r = document.createRange(); r.selectNodeContents(td); r.collapse(!atEnd);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+
+  function render() {
+    tbody.innerHTML = "";
+    data.forEach((row, i) => {
+      const tr = document.createElement("tr");
+      tr.className = row.t;
+      const td = document.createElement("td");
+      td.contentEditable = "true";
+      td.spellcheck = false;
+      td.textContent = row.x;
+      td.addEventListener("input", () => { data[i].x = td.innerText.replace(/\n/g, " "); save(); });
+      td.addEventListener("paste", e => {          // 서식 없이 글자만 붙여넣기
+        e.preventDefault();
+        const text = (e.clipboardData.getData("text/plain") || "").replace(/\s*\n\s*/g, " ");
+        document.execCommand("insertText", false, text);
+      });
+      td.addEventListener("keydown", e => {
+        if (e.isComposing) return;                 // 한글 입력 중에는 건드리지 않음
+        if (e.key === "Enter") {
+          e.preventDefault();
+          data.splice(i + 1, 0, e.shiftKey ? {t:"m", x:""} : {t:"e", x:""});
+          save(); render(); focusRow(i + 1);
+        } else if (e.key === "Backspace" && row.t !== "h" && td.innerText.trim() === "" && data.length > 1) {
+          e.preventDefault();
+          data.splice(i, 1);
+          save(); render(); focusRow(Math.max(0, i - 1));
+        }
+      });
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    });
+  }
+  render();
+</script>
+</body>
+</html>
