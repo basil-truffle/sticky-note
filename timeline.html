@@ -12,79 +12,180 @@
   /* 표는 항상 임베드 칸 너비 100% */
   .wrap { border: 1px solid #e3e2e0; border-radius: 10px; overflow: hidden; background: #fff; }
   table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+  col.date { width: clamp(70px, 22vw, 104px); }
   tr:not(:last-child) td { border-bottom: 1px solid #e3e2e0; }
-  td {
-    padding: 7px 10px; background: #fff;
-    line-height: 1.5; word-break: break-word; overflow-wrap: anywhere;
-    outline: none; cursor: text;
-  }
-  td:focus { box-shadow: inset 0 0 0 2px #2383e2; }
+  td { padding: 7px 10px; background: #fff; line-height: 1.5; word-break: break-word; overflow-wrap: anywhere; }
+  td.title { outline: none; cursor: text; }
+  td.title:focus { box-shadow: inset 0 0 0 2px #2383e2; }
+  td.d { padding: 4px 4px 4px 6px; border-right: 1px solid #e3e2e0; }
   tr.h td, tr.m td { background: #f1f1ef; font-weight: 600; }
-  .hint { margin: 8px 2px 0; font-size: 12px; color: #9b9a97; line-height: 1.5; }
 
+  .chip {
+    width: 100%; border: none; background: transparent; border-radius: 6px;
+    padding: 4px 6px; font: inherit; font-size: 13px; color: #37352f; text-align: left; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chip:hover { background: #f1f1ef; }
+  .chip:focus-visible { outline: 2px solid #2383e2; }
+  .chip.empty { color: #a8a7a3; }
+
+  .pop {
+    position: absolute; z-index: 10; width: 210px; padding: 12px;
+    background: #fff; border: 1px solid #e3e2e0; border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(15, 15, 15, .16);
+    display: none; font-size: 13px;
+  }
+  .pop.open { display: block; }
+  .pop label { display: block; margin-bottom: 8px; color: #787774; }
+  .pop input { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; color: #37352f; border: 1px solid #e3e2e0; border-radius: 6px; background: #fff; }
+  .pop input:focus { outline: 2px solid #2383e2; border-color: transparent; }
+  .pop button { margin-top: 2px; border: none; background: transparent; padding: 0; font: inherit; color: #9b9a97; text-decoration: underline; cursor: pointer; }
+
+  .hint { margin: 8px 2px 0; font-size: 12px; color: #9b9a97; line-height: 1.5; }
   @media (max-width: 360px) { body { font-size: 13px; } td { padding: 6px 8px; } }
 </style>
 </head>
 <body>
-  <div class="wrap"><table><tbody id="rows"></tbody></table></div>
-  <p class="hint">칸을 클릭해서 바로 수정 · Enter: 아래에 줄 추가 · Shift+Enter: 월 구분 줄 추가 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <div class="wrap"><table>
+    <colgroup><col class="date"><col></colgroup>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <p class="hint">날짜 칸을 누르면 시작일·종료일 선택 · 제목은 클릭해서 수정 · Enter: 아래에 줄 추가 · Shift+Enter: 월 구분 줄 추가 · 빈 줄에서 Backspace: 줄 삭제</p>
+
+  <div class="pop" id="pop">
+    <label>시작일<input type="date" id="ps"></label>
+    <label>종료일<input type="date" id="pe"></label>
+    <button id="pc">날짜 지우기</button>
+  </div>
 
 <script>
-  const KEY = "timeline-v1";
-  const ev = "1.1~1.8 행사 제목";
+  const KEY = "timeline-v2", OLD = "timeline-v1", YEAR = 2027;
+  const ev = (s, e) => ({t:"e", s, e, x:"행사 제목"});
   const defaults = [
     {t:"h", x:"2027-1학기 타임라인"},
-    {t:"m", x:"1월"}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev},
-    {t:"m", x:"2월"}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev},
-    {t:"m", x:"3월"}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev},
-    {t:"m", x:"4월"}, {t:"e", x:ev},
-    {t:"m", x:"5월"}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev}, {t:"e", x:ev},
-    {t:"m", x:"6월"}, {t:"e", x:ev},
-    {t:"m", x:"7월"}, {t:"e", x:ev},
-    {t:"m", x:"8월"}, {t:"e", x:ev}, {t:"e", x:ev}
+    {t:"m", x:"1월"}, ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"),
+    {t:"m", x:"2월"}, ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"),
+    {t:"m", x:"3월"}, ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"),
+    {t:"m", x:"4월"}, ev("2027-01-01","2027-01-08"),
+    {t:"m", x:"5월"}, ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08"),
+    {t:"m", x:"6월"}, ev("2027-01-01","2027-01-08"),
+    {t:"m", x:"7월"}, ev("2027-01-01","2027-01-08"),
+    {t:"m", x:"8월"}, ev("2027-01-01","2027-01-08"), ev("2027-01-01","2027-01-08")
   ];
-  let data;
-  try { data = JSON.parse(localStorage.getItem(KEY)) || defaults; } catch (_) { data = defaults; }
-  const tbody = document.getElementById("rows");
 
+  const pad = n => String(n).padStart(2, "0");
+  // 이전 버전(글자 한 칸)에 저장된 "1.1~1.8 제목" 형태를 날짜 + 제목으로 나눔
+  function migrate(old) {
+    return old.map(r => {
+      if (r.t !== "e") return r;
+      const m = /^\s*(\d{1,2})\.(\d{1,2})(?:\s*~\s*(\d{1,2})\.(\d{1,2}))?\s*(.*)$/.exec(r.x || "");
+      if (!m) return {t:"e", s:"", e:"", x:r.x || ""};
+      const s = `${YEAR}-${pad(m[1])}-${pad(m[2])}`;
+      const e = m[3] ? `${YEAR}-${pad(m[3])}-${pad(m[4])}` : s;
+      return {t:"e", s, e, x:m[5]};
+    });
+  }
+  let data;
+  try {
+    data = JSON.parse(localStorage.getItem(KEY));
+    if (!data) { const o = JSON.parse(localStorage.getItem(OLD)); data = o ? migrate(o) : defaults; }
+  } catch (_) { data = defaults; }
+
+  const tbody = document.getElementById("rows");
   function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} }
 
-  function focusRow(i, atEnd = true) {
-    const td = tbody.children[i] && tbody.children[i].firstChild;
-    if (!td) return;
-    td.focus();
-    const r = document.createRange(); r.selectNodeContents(td); r.collapse(!atEnd);
-    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  // 2027-01-08 → "1.8"
+  const md = v => { if (!v) return ""; const [, m, d] = v.split("-"); return `${+m}.${+d}`; };
+  function label(r) {
+    if (!r.s && !r.e) return "";
+    if (r.s && r.e && r.s !== r.e) return `${md(r.s)}~${md(r.e)}`;
+    return md(r.s || r.e);
+  }
+  function paintChip(btn, r) {
+    const t = label(r);
+    btn.textContent = t || "날짜 선택";
+    btn.classList.toggle("empty", !t);
   }
 
+  function focusRow(i) {
+    const td = tbody.children[i].querySelector(".title");
+    td.focus();
+    const rg = document.createRange(); rg.selectNodeContents(td); rg.collapse(false);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(rg);
+  }
+
+  /* ---- 날짜 선택 팝업 ---- */
+  const pop = document.getElementById("pop"), ps = document.getElementById("ps"), pe = document.getElementById("pe");
+  let cur = null;   // {i, btn}
+  function openPop(i, btn) {
+    cur = {i, btn};
+    ps.value = data[i].s || ""; pe.value = data[i].e || ""; pe.min = ps.value || "";
+    pop.classList.add("open");
+    const b = btn.getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    let left = Math.max(4, Math.min(b.left + scrollX, innerWidth - w - 4 + scrollX));
+    let top = b.bottom + scrollY + 4;
+    if (b.bottom + h + 8 > innerHeight && b.top - h - 8 > 0) top = b.top + scrollY - h - 4;   // 아래 공간이 모자라면 위로
+    pop.style.left = left + "px"; pop.style.top = top + "px";
+  }
+  function closePop() { pop.classList.remove("open"); cur = null; }
+  function applyDates() {
+    if (!cur) return;
+    const r = data[cur.i];
+    r.s = ps.value; r.e = pe.value;
+    if (r.s && r.e && r.e < r.s) { r.e = r.s; pe.value = r.e; }   // 종료일이 시작일보다 빠르면 맞춰줌
+    pe.min = r.s || "";
+    paintChip(cur.btn, r); save();
+  }
+  ps.addEventListener("change", () => { if (ps.value && !pe.value) pe.value = ps.value; applyDates(); });
+  pe.addEventListener("change", applyDates);
+  document.getElementById("pc").addEventListener("click", () => { ps.value = ""; pe.value = ""; applyDates(); closePop(); });
+  document.addEventListener("mousedown", e => { if (cur && !pop.contains(e.target) && !e.target.closest(".chip")) closePop(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); });
+
+  /* ---- 표 그리기 ---- */
   function render() {
+    closePop();
     tbody.innerHTML = "";
     data.forEach((row, i) => {
       const tr = document.createElement("tr");
       tr.className = row.t;
-      const td = document.createElement("td");
-      td.contentEditable = "true";
-      td.spellcheck = false;
-      td.textContent = row.x;
-      td.addEventListener("input", () => { data[i].x = td.innerText.replace(/\n/g, " "); save(); });
-      td.addEventListener("paste", e => {          // 서식 없이 글자만 붙여넣기
+      const title = document.createElement("td");
+      title.contentEditable = "true";
+      title.spellcheck = false;
+      title.textContent = row.x;
+      if (row.t === "e") {
+        title.className = "title";
+        const dt = document.createElement("td");
+        dt.className = "d";
+        const btn = document.createElement("button");
+        btn.type = "button"; btn.className = "chip";
+        paintChip(btn, row);
+        btn.addEventListener("click", () => (cur && cur.i === i) ? closePop() : openPop(i, btn));
+        dt.appendChild(btn);
+        tr.appendChild(dt);
+      } else {
+        title.colSpan = 2; title.className = "title";
+      }
+      title.addEventListener("input", () => { data[i].x = title.innerText.replace(/\n/g, " "); save(); });
+      title.addEventListener("paste", e => {          // 서식 없이 글자만 붙여넣기
         e.preventDefault();
         const text = (e.clipboardData.getData("text/plain") || "").replace(/\s*\n\s*/g, " ");
         document.execCommand("insertText", false, text);
       });
-      td.addEventListener("keydown", e => {
+      title.addEventListener("keydown", e => {
         if (e.isComposing) return;                 // 한글 입력 중에는 건드리지 않음
         if (e.key === "Enter") {
           e.preventDefault();
-          data.splice(i + 1, 0, e.shiftKey ? {t:"m", x:""} : {t:"e", x:""});
+          data.splice(i + 1, 0, e.shiftKey ? {t:"m", x:""} : {t:"e", s:"", e:"", x:""});
           save(); render(); focusRow(i + 1);
-        } else if (e.key === "Backspace" && row.t !== "h" && td.innerText.trim() === "" && data.length > 1) {
+        } else if (e.key === "Backspace" && row.t !== "h" && title.innerText.trim() === "" && data.length > 1) {
           e.preventDefault();
           data.splice(i, 1);
           save(); render(); focusRow(Math.max(0, i - 1));
         }
       });
-      tr.appendChild(td);
+      tr.appendChild(title);
       tbody.appendChild(tr);
     });
   }
