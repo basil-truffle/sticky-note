@@ -134,7 +134,7 @@
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
   <p class="sync" id="sync" hidden></p>
-  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿)를 위아래로 끌어 순서 변경 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿)를 위아래로 끌어 순서 변경 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="menu" id="menu" role="menu"></div>
 
@@ -314,21 +314,6 @@
   }
   document.getElementById("addm").addEventListener("click", () => insertMonth(data.length, nextMonthName()));
 
-  function moveGroup(i, dir) {
-    const end = endOf(i);
-    if (dir < 0) {
-      let p = i - 1; while (p >= 0 && data[p].t !== "m") p--;
-      if (p < 0) return;
-      data.splice(p, 0, ...data.splice(i, end - i));
-      return p;
-    }
-    if (end >= data.length) return;
-    const nEnd = endOf(end), block = data.splice(i, end - i);
-    const at = i + (nEnd - end);
-    data.splice(at, 0, ...block);
-    return at;
-  }
-
   /* ---- 행사 제거 모드: 행사 맨 앞에 체크박스가 뜨고, 여러 개 골라 한 번에 삭제 ---- */
   let removing = false;
   const picked = new Set();                       // 선택된 행(객체)
@@ -375,7 +360,6 @@
     closeMenu(); closePop();
     menuBtn = btn; btn.classList.add("on");
     const row = data[i], end = endOf(i);
-    const hasPrev = data.slice(0, i).some(r => r.t === "m"), hasNext = end < data.length;
     menu.innerHTML = "";
     const add = (text, fn, o = {}) => {
       const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.disabled = !!o.off;
@@ -392,9 +376,6 @@
       data.splice(end, 0, {t:"e", s:"", e:"", x:""}); save(); render(); focusRow(end);
     });
     add("＋ 이 달 아래에 월 추가", () => { closeMenu(); const m = monthNum(row); insertMonth(end, m ? (m % 12 + 1) + "월" : ""); });
-    menu.appendChild(document.createElement("hr"));
-    add("↑ 위로 이동", () => { closeMenu(); const at = moveGroup(i, -1); save(); render(); if (at != null) focusRow(at); }, {off: !hasPrev});
-    add("↓ 아래로 이동", () => { closeMenu(); const at = moveGroup(i, 1); save(); render(); if (at != null) focusRow(at); }, {off: !hasNext});
     menu.appendChild(document.createElement("hr"));
     add("행사 제거", () => { closeMenu(); startRemove(row); });
     placeMenu(btn);
