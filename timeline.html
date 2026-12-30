@@ -15,6 +15,7 @@
   col.date { width: clamp(70px, 22vw, 104px); }
   col.chk { width: 30px; }
   tbody tr:not(:first-child) td { border-top: 1px solid #e3e2e0; }   /* 접힌 줄이 있어도 선이 겹치지 않게 위쪽 선만 사용 */
+  tr.e td { background: var(--bg, #fff); }   /* 행사 줄 배경색(손잡이 메뉴에서 지정) */
   td { padding: 7px 10px; background: #fff; line-height: 1.5; word-break: break-word; overflow-wrap: anywhere; }
   .title { outline: none; cursor: text; white-space: pre-wrap; }
   .title:focus { box-shadow: inset 0 0 0 2px #2383e2; }
@@ -50,7 +51,10 @@
   }
   .menu button:hover:not(:disabled) { background: #f1f1ef; }
   .menu button:disabled { color: #c3c2bf; cursor: default; }
-    .menu hr { border: none; border-top: 1px solid #e3e2e0; margin: 4px 0; }
+    .menu .lbl { padding: 4px 10px 6px; font-size: 12px; color: #9b9a97; }
+  .menu .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #d3d2cf; vertical-align: -2px; margin-right: 8px; }
+  .menu .ck { float: right; margin-left: 16px; color: #2383e2; }
+  .menu hr { border: none; border-top: 1px solid #e3e2e0; margin: 4px 0; }
   .addm {
     display: block; width: 100%; border: none; border-top: 1px solid #e3e2e0; background: #fff;
     padding: 9px 12px; font: inherit; font-size: 13px; color: #787774; text-align: left; cursor: pointer;
@@ -149,7 +153,7 @@
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
   <p class="sync" id="sync" hidden></p>
-  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿)를 위아래로 끌어 순서 변경 · 글자를 드래그하면 굵게·밑줄·글자색 도구가 떠요 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · Ctrl/Cmd+Z: 실행 취소, Shift+Ctrl/Cmd+Z: 다시 실행 · 빈 줄에서 Backspace: 줄 삭제 · 화면 버전 25 (글자색: 코랄·시안·그린·블랙)</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿): 위아래로 끌어 순서 변경, 누르면 셀 배경색 메뉴 · 글자를 드래그하면 굵게·밑줄·글자색 도구가 떠요 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · Ctrl/Cmd+Z: 실행 취소, Shift+Ctrl/Cmd+Z: 다시 실행 · 빈 줄에서 Backspace: 줄 삭제 · 화면 버전 26 (글자색: 코랄·시안·보라·블랙)</p>
 
   <div class="menu" id="menu" role="menu"></div>
   <div class="fmt" id="fmt" role="toolbar" aria-label="글자 서식">
@@ -393,6 +397,25 @@
     menuBtn = btn; btn.classList.add("on");
     const row = data[i], end = endOf(i);
     menu.innerHTML = "";
+    if (row.t === "e") {                           // 행사 줄 손잡이(⠿)를 누르면: 셀 배경색 메뉴
+      const lb = document.createElement("div"); lb.className = "lbl"; lb.textContent = "셀 배경색"; menu.appendChild(lb);
+      const cur = okColor(row.bg) ? row.bg.toLowerCase() : "";
+      [["연보라", ROW_BG], ["배경 없음", ""]].forEach(([name, val]) => {
+        const b = document.createElement("button"); b.type = "button";
+        const dot = document.createElement("span"); dot.className = "dot"; dot.style.background = val || "#fff";
+        b.append(dot, name);
+        if (cur === val) { const ck = document.createElement("span"); ck.className = "ck"; ck.textContent = "✓"; b.appendChild(ck); }
+        b.addEventListener("click", () => {
+          closeMenu();
+          if (val) row.bg = val; else delete row.bg;
+          const tr = tbody.children[i];
+          if (tr) { if (val) tr.style.setProperty("--bg", val); else tr.style.removeProperty("--bg"); }
+          save();
+        });
+        menu.appendChild(b);
+      });
+      return placeMenu(btn, true);
+    }
     const add = (text, fn, o = {}) => {
       const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.disabled = !!o.off;
       if (o.cls) b.className = o.cls;
@@ -412,10 +435,12 @@
     add("행사 제거", () => { closeMenu(); startRemove(row); });
     placeMenu(btn);
   }
-  function placeMenu(btn) {
+  const ROW_BG = "#f6ebfa";
+  const okColor = c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);      // 공유 데이터에 이상한 값이 와도 색 코드만 허용
+  function placeMenu(btn, alignLeft) {
     menu.classList.add("open");
     const r = btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
-    let left = Math.max(4, Math.min(r.right + scrollX - w, innerWidth - w - 4 + scrollX));
+    let left = Math.max(4, Math.min((alignLeft ? r.left + scrollX : r.right + scrollX - w), innerWidth - w - 4 + scrollX));
     let top = r.bottom + scrollY + 4;
     if (r.bottom + h + 8 > innerHeight && r.top - h - 8 > 0) top = r.top + scrollY - h - 4;
     menu.style.left = left + "px"; menu.style.top = top + "px";
@@ -427,7 +452,7 @@
      화면에는 서식을 입힌 글자를 보여주고, 저장할 땐 글자(x)와 서식 HTML(h)을 따로 둠.
      h 는 b·u·span(color) 와 줄바꿈만 허용하는 안전한 형태로 걸러서 저장·표시함(공유 데이터에 이상한 코드가 들어와도 실행되지 않음) */
   const DEF_COLOR = "#37352f";
-  const COLORS = [["코랄", "#f35e44"], ["시안", "#02c1e5"], ["그린", "#50d071"], ["블랙", "#1a1a1a"]];
+  const COLORS = [["코랄", "#f35e44"], ["시안", "#02c1e5"], ["보라", "#9f51c7"], ["블랙", "#1a1a1a"]];
   function toHex(c) {
     c = String(c || "").trim().toLowerCase();
     let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
@@ -612,6 +637,7 @@
       document.body.classList.remove("dragmode"); dropline.hidden = true;
       const wasDragging = started, dest = to;
       started = false; dragging = false;
+      if (wasDragging) grip._dragT = Date.now();     // 끌고 난 직후의 click은 메뉴를 열지 않게
       if (commit && wasDragging && dest != null) moveRow(i, dest);
     }
     const onUp = () => finish(true), onCancel = () => finish(false);
@@ -634,6 +660,7 @@
     data.forEach((row, i) => {
       const tr = document.createElement("tr");
       tr.className = row.t;
+      if (row.t === "e" && okColor(row.bg)) tr.style.setProperty("--bg", row.bg);
       let title;
       if (row.t === "m" || row.t === "h") {
         const td = document.createElement("td");
@@ -692,6 +719,7 @@
           g.setAttribute("aria-label", "행사 순서 바꾸기 (끌어서 옮기기, 또는 위·아래 화살표 키)"); g.title = "끌어서 순서 바꾸기";
           g.innerHTML = '<svg viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg>';
           g.addEventListener("pointerdown", e => { if (e.button === 0) startDrag(i, e, g); });
+          g.addEventListener("click", () => { if (Date.now() - (g._dragT || 0) < 400) return; openMenu(i, g); });   // 끌지 않고 누르면 배경색 메뉴
           g.addEventListener("keydown", e => {
             if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
             e.preventDefault();
