@@ -124,6 +124,21 @@
 
   .sync { margin: 6px 2px 0; font-size: 11px; color: #9b9a97; }
   .sync[data-ok="0"] { color: #d44c47; }
+  .fmt {
+    position: absolute; z-index: 12; display: none; align-items: center; gap: 2px; padding: 4px;
+    background: #fff; border: 1px solid #e3e2e0; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 15, 15, .18);
+  }
+  .fmt.open { display: flex; }
+  .fmt button.f {
+    width: 28px; height: 28px; border: none; border-radius: 6px; background: transparent; color: #37352f;
+    font: inherit; font-size: 14px; cursor: pointer; padding: 0; display: grid; place-items: center;
+  }
+  .fmt button.f:hover { background: #f1f1ef; }
+  .fmt button.f.on { background: #e3e2e0; }
+  .fmt .sep { width: 1px; height: 18px; background: #e3e2e0; margin: 0 4px; }
+  .fmt button.sw { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d8d7d4; padding: 0; cursor: pointer; margin: 0 1px; }
+  .fmt button.sw:hover { box-shadow: 0 0 0 2px #37352f; }
+  .title u { text-underline-offset: 2px; }
   .hint { margin: 8px 2px 0; font-size: 12px; color: #9b9a97; line-height: 1.5; }
   @media (max-width: 360px) { body { font-size: 13px; } td { padding: 6px 8px; } }
 </style>
@@ -134,9 +149,14 @@
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
   <p class="sync" id="sync" hidden></p>
-  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿)를 위아래로 끌어 순서 변경 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿)를 위아래로 끌어 순서 변경 · 글자를 드래그하면 굵게·밑줄·글자색 도구가 떠요 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="menu" id="menu" role="menu"></div>
+  <div class="fmt" id="fmt" role="toolbar" aria-label="글자 서식">
+    <button type="button" class="f" id="fb" title="굵게 (Ctrl/Cmd+B)" aria-label="굵게"><b>B</b></button>
+    <button type="button" class="f" id="fu" title="밑줄 (Ctrl/Cmd+U)" aria-label="밑줄"><u>U</u></button>
+    <span class="sep"></span>
+  </div>
 
   <div class="pop" id="pop">
     <label>시작일<input type="date" id="ps"></label>
@@ -195,7 +215,6 @@
 
   const tbody = document.getElementById("rows");
   // 글자만 입력되는 편집 모드(Enter = 칸 안 줄바꿈). 지원 안 하는 브라우저는 일반 모드로 대체
-  const PLAIN = (() => { const t = document.createElement("div"); t.contentEditable = "plaintext-only"; return t.contentEditable === "plaintext-only" ? "plaintext-only" : "true"; })();
   const readText = el => el.innerText.replace(/\n$/, "");
   let tlSync = { push() {} };                       // 아래쪽에서 공유 저장소에 연결됨
   let lastInput = 0;
@@ -391,6 +410,98 @@
   document.addEventListener("mousedown", e => { if (menuBtn && !menu.contains(e.target) && !e.target.closest(".more")) closeMenu(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
 
+  /* ---- 글자 서식(굵게·밑줄·글자색) ----
+     화면에는 서식을 입힌 글자를 보여주고, 저장할 땐 글자(x)와 서식 HTML(h)을 따로 둠.
+     h 는 b·u·span(color) 와 줄바꿈만 허용하는 안전한 형태로 걸러서 저장·표시함(공유 데이터에 이상한 코드가 들어와도 실행되지 않음) */
+  const DEF_COLOR = "#37352f";
+  const COLORS = [["기본", DEF_COLOR], ["빨강", "#e03e3e"], ["주황", "#d9730d"], ["노랑", "#dfab01"], ["초록", "#0f7b6c"], ["파랑", "#0b6e99"], ["보라", "#6940a5"], ["분홍", "#ad1a72"], ["회색", "#9b9a97"]];
+  function toHex(c) {
+    c = String(c || "").trim().toLowerCase();
+    let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
+    if (m) return m[1].length === 3 ? "#" + m[1].split("").map(x => x + x).join("") : c;
+    m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(c);
+    return m ? "#" + [m[1], m[2], m[3]].map(n => Math.min(255, +n).toString(16).padStart(2, "0")).join("") : null;
+  }
+  function cleanHTML(html) {
+    const doc = new DOMParser().parseFromString("<body>" + html + "</body>", "text/html");   // 문서에 붙이지 않는 안전한 분석
+    const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    let out = "";
+    const wrapText = (t, st) => {
+      if (!t) return "";
+      if (st.c) t = `<span style="color:${st.c}">${t}</span>`;
+      if (st.u) t = `<u>${t}</u>`;
+      if (st.b) t = `<b>${t}</b>`;
+      return t;
+    };
+    (function walk(node, st) {
+      node.childNodes.forEach(n => {
+        if (n.nodeType === 3) { out += wrapText(esc(n.nodeValue), st); return; }
+        if (n.nodeType !== 1) return;
+        const tag = n.tagName;
+        if (tag === "SCRIPT" || tag === "STYLE") return;
+        if (tag === "BR") { out += "<br>"; return; }
+        const s = Object.assign({}, st), css = n.style;
+        if (tag === "B" || tag === "STRONG" || (css && (css.fontWeight === "bold" || +css.fontWeight >= 600))) s.b = true;
+        if (tag === "U" || (css && /underline/.test(css.textDecorationLine || css.textDecoration || ""))) s.u = true;
+        const col = tag === "FONT" ? n.getAttribute("color") : (css && css.color);
+        if (col) { const h = toHex(col); if (h) s.c = h === DEF_COLOR ? null : h; }
+        if ((tag === "DIV" || tag === "P") && out && !/<br>$/.test(out)) out += "<br>";
+        walk(n, s);
+      });
+    })(doc.body, {});
+    return out;
+  }
+  const hasFormat = html => /<(b|u|span)\b/.test(html);
+  function setCell(el, row) {                       // 저장된 글자(+서식)를 칸에 채움
+    if (row.h) el.innerHTML = cleanHTML(row.h); else el.textContent = row.x;
+  }
+  function saveCell(el, row) {                      // 칸의 현재 내용을 저장 형태로
+    row.x = readText(el);
+    const h = cleanHTML(el.innerHTML);
+    if (hasFormat(h)) row.h = h; else delete row.h;
+  }
+
+  const fmt = document.getElementById("fmt"), fb = document.getElementById("fb"), fu = document.getElementById("fu");
+  COLORS.forEach(([name, hex]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "sw"; b.style.background = hex;
+    b.title = "글자색: " + name; b.setAttribute("aria-label", "글자색 " + name); b.dataset.color = hex; fmt.appendChild(b);
+  });
+  const selCell = () => {                           // 지금 드래그한 글자가 한 칸 안에 있으면 그 칸
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const a = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+    const f = sel.focusNode && (sel.focusNode.nodeType === 1 ? sel.focusNode : sel.focusNode.parentElement);
+    const ca = a && a.closest(".title"), cf = f && f.closest(".title");
+    return ca && ca === cf && ca.isContentEditable ? ca : null;
+  };
+  function hideFmt() { fmt.classList.remove("open"); }
+  function showFmt() {
+    if (!selCell() || removing || dragging) { hideFmt(); return; }
+    const r = getSelection().getRangeAt(0).getBoundingClientRect();
+    if (!r.width && !r.height) { hideFmt(); return; }
+    fmt.classList.add("open");
+    fb.classList.toggle("on", document.queryCommandState("bold"));
+    fu.classList.toggle("on", document.queryCommandState("underline"));
+    const w = fmt.offsetWidth, h = fmt.offsetHeight;
+    let top = r.top + scrollY - h - 8;
+    if (r.top - h - 8 < 0) top = r.bottom + scrollY + 8;           // 위쪽 공간이 모자라면 글자 아래에
+    const left = Math.max(4, Math.min(r.left + scrollX + r.width / 2 - w / 2, innerWidth - w - 4 + scrollX));
+    fmt.style.left = left + "px"; fmt.style.top = top + "px";
+  }
+  document.addEventListener("selectionchange", showFmt);
+  window.addEventListener("resize", hideFmt);
+  fmt.addEventListener("mousedown", e => e.preventDefault());       // 눌러도 드래그한 글자 선택이 풀리지 않게
+  fmt.addEventListener("pointerdown", e => e.preventDefault());
+  function applyFmt(cmd, val) {
+    if (!selCell()) return;
+    document.execCommand("styleWithCSS", false, true);
+    document.execCommand(cmd, false, val);
+    showFmt();
+  }
+  fb.addEventListener("click", () => applyFmt("bold"));
+  fu.addEventListener("click", () => applyFmt("underline"));
+  fmt.addEventListener("click", e => { const b = e.target.closest(".sw"); if (b) applyFmt("foreColor", b.dataset.color); });
+
   /* ---- 행사 줄 끌어서 순서 바꾸기 (마우스·터치 모두) ---- */
   let dragging = false;
   const wrapEl = document.querySelector(".wrap");
@@ -474,7 +585,7 @@
 
   /* ---- 표 그리기 ---- */
   function render() {
-    closePop(); closeMenu();
+    closePop(); closeMenu(); hideFmt();
     computeDefaults();
     const COLS = 3;                                  // 맨 앞 칸: 평소엔 끌기 손잡이, 제거 모드에선 체크박스
     rmbar.hidden = !removing;
@@ -566,10 +677,11 @@
         tr.appendChild(dt);
         tr.appendChild(title);
       }
-      title.contentEditable = PLAIN;
+      title.contentEditable = "true";                 // 굵게·밑줄·글자색을 쓰려고 일반 편집 모드(붙여넣기는 아래에서 글자만 허용)
       title.spellcheck = false;
-      title.textContent = row.x;
-      title.addEventListener("input", () => { lastInput = Date.now(); data[i].x = readText(title); save(); });
+      setCell(title, row);
+      title.addEventListener("input", () => { lastInput = Date.now(); saveCell(title, data[i]); save(); });
+      title.addEventListener("drop", e => e.preventDefault());   // 다른 곳의 서식 글자가 끌려 들어오는 것 방지
       title.addEventListener("paste", e => {          // 서식 없이 글자만 붙여넣기
         e.preventDefault();
         const text = (e.clipboardData.getData("text/plain") || "").replace(/\r\n?/g, "\n");
@@ -577,7 +689,11 @@
       });
       title.addEventListener("keydown", e => {
         if (e.isComposing) return;                 // 한글 입력 중에는 건드리지 않음
-        if (e.key === "Enter" && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") { e.preventDefault(); return; }   // 기울임은 지원 안 함
+        if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();                       // 그냥 Enter: 칸 안에서 줄바꿈
+          document.execCommand("insertLineBreak");
+        } else if (e.key === "Enter" && (e.shiftKey || e.ctrlKey || e.metaKey)) {
           // Shift+Enter: 아래에 행사 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 (그냥 Enter는 칸 안 줄바꿈)
           e.preventDefault();
           const isMonth = e.ctrlKey || e.metaKey;
@@ -607,7 +723,7 @@
   tlSync = Sync.bind("timeline", {
     getLocal: () => localStorage.getItem(KEY),
     hasContent: raw => raw !== JSON.stringify(defaults),    // 기본 예시 그대로면 올리지 않음
-    busy: () => dragging || removing || !!cur || !!menuBtn ||            // 팝업·메뉴·제거 모드, 또는 칸에 글을 치는 중이면 잠시 기다림
+    busy: () => dragging || removing || fmt.classList.contains("open") || !!cur || !!menuBtn ||            // 팝업·메뉴·제거 모드, 또는 칸에 글을 치는 중이면 잠시 기다림
       (document.activeElement && document.activeElement.isContentEditable && Date.now() - lastInput < 5000),
     apply: raw => {
       let arr; try { arr = JSON.parse(raw); } catch (_) { return; }
