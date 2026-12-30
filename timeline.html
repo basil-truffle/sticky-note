@@ -10,10 +10,10 @@
   body { padding: 2px; font-family: "Pretendard", -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: #37352f; }
 
   /* 표는 항상 임베드 칸 너비 100% */
-  .wrap { border: 1px solid #e3e2e0; border-radius: 10px; overflow: hidden; background: #fff; }
+  .wrap { position: relative; border: 1px solid #e3e2e0; border-radius: 10px; overflow: hidden; background: #fff; }
   table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
   col.date { width: clamp(70px, 22vw, 104px); }
-  col.chk { width: 34px; }
+  col.chk { width: 30px; }
   tbody tr:not(:first-child) td { border-top: 1px solid #e3e2e0; }   /* 접힌 줄이 있어도 선이 겹치지 않게 위쪽 선만 사용 */
   td { padding: 7px 10px; background: #fff; line-height: 1.5; word-break: break-word; overflow-wrap: anywhere; }
   .title { outline: none; cursor: text; white-space: pre-wrap; }
@@ -58,6 +58,20 @@
   .addm:hover { background: #f7f7f5; color: #37352f; }
   .addm:focus-visible { outline: 2px solid #2383e2; outline-offset: -2px; }
   td.k { padding: 0; text-align: center; vertical-align: middle; }
+  /* 행사 줄 맨 앞 손잡이: 잡고 위아래로 끌어 순서 바꾸기 */
+  .grip {
+    width: 24px; height: 30px; border: none; border-radius: 6px; background: transparent; color: #c3c2bf;
+    display: inline-grid; place-items: center; padding: 0; cursor: grab; touch-action: none;
+  }
+  .grip:hover, .grip:focus-visible { color: #6b6a67; background: #ececea; outline: none; }
+  .grip svg { width: 10px; height: 16px; }
+  body.dragmode, body.dragmode * { user-select: none !important; cursor: grabbing !important; }
+  tr.dragging { position: relative; z-index: 6; opacity: .65; }
+  tr.dragging td { background: #eaf3ff !important; box-shadow: 0 6px 16px rgba(15, 15, 15, .14); }
+  .dropline { position: absolute; left: 0; right: 0; height: 3px; background: #2383e2; border-radius: 2px; z-index: 7; pointer-events: none; }
+  .dropline[hidden] { display: none; }
+  tr.dropped td { animation: dropflash .9s ease; }
+  @keyframes dropflash { from { background: #dbeafe; } to { background: #fff; } }
   td.k input, .mrow input.k { width: 16px; height: 16px; margin: 0; accent-color: #d44c47; cursor: pointer; vertical-align: middle; }
   .mrow input.k { flex: none; margin: 0 6px 0 8px; }
   tr.e.picked td { background: #fdf3f2; }
@@ -120,7 +134,7 @@
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
   <p class="sync" id="sync" hidden></p>
-  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가, 위아래 이동 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿)를 위아래로 끌어 순서 변경 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="menu" id="menu" role="menu"></div>
 
@@ -396,12 +410,92 @@
   document.addEventListener("mousedown", e => { if (menuBtn && !menu.contains(e.target) && !e.target.closest(".more")) closeMenu(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
 
+  /* ---- 행사 줄 끌어서 순서 바꾸기 (마우스·터치 모두) ---- */
+  let dragging = false;
+  const wrapEl = document.querySelector(".wrap");
+  const dropline = document.createElement("div"); dropline.className = "dropline"; dropline.hidden = true; wrapEl.appendChild(dropline);
+
+  // 행사는 첫 번째 월 줄 아래로만 놓을 수 있음(월 없이 떠 있는 행사가 생기지 않게)
+  const minTo = () => { const f = data.findIndex(r => r.t === "m"); return f >= 0 ? f + 1 : (data[0] && data[0].t === "h" ? 1 : 0); };
+
+  // 행 i 를 data 의 to 번째 자리(그 줄 앞)로 옮김. 옮기면 새 위치 번호를 돌려줌
+  function moveRow(i, to) {
+    if (to === i || to === i + 1) return null;
+    to = Math.max(to, minTo());                                   // 제목 줄·첫 월 줄 위로는 못 감
+    const [r] = data.splice(i, 1);
+    if (to > i) to--;
+    data.splice(to, 0, r);
+    const g = groupOf(to); if (g) openMap.set(g, true);          // 도착한 달이 접혀 있으면 펼쳐서 보이게
+    save(); render();
+    const el = tbody.children[to];
+    if (el) { el.classList.add("dropped"); setTimeout(() => el.classList.remove("dropped"), 1000); }
+    return to;
+  }
+
+  function startDrag(i, ev, grip) {
+    ev.preventDefault();
+    const tr = tbody.children[i];
+    const startY = ev.clientY, startScroll = scrollY;
+    let started = false, lastY = startY, to = null, raf = 0;
+    try { grip.setPointerCapture(ev.pointerId); } catch (_) {}
+
+    function target() {                            // 포인터 위치로 "어느 줄 앞에 넣을지" 계산
+      const rows = [...tbody.children];
+      let t = data.length;
+      for (let j = 0; j < rows.length; j++) {
+        if (j === i || rows[j].hidden) continue;
+        const r = rows[j].getBoundingClientRect();
+        if (lastY < r.top + r.height / 2) { t = j; break; }
+      }
+      return Math.max(t, minTo());
+    }
+    function update() {
+      tr.style.transform = `translateY(${lastY - startY + (scrollY - startScroll)}px)`;
+      to = target();
+      if (to === i || to === i + 1) { dropline.hidden = true; return; }
+      const rows = [...tbody.children], wr = wrapEl.getBoundingClientRect();
+      let y;
+      if (to < rows.length) y = rows[to].getBoundingClientRect().top;
+      else { let k = rows.length - 1; while (k > 0 && (rows[k].hidden || k === i)) k--; y = rows[k].getBoundingClientRect().bottom; }
+      dropline.style.top = (y - wr.top - 1.5) + "px"; dropline.hidden = false;
+    }
+    function loop() {                              // 위·아래 가장자리에 닿으면 자동으로 스크롤
+      if (!started) return;
+      if (lastY < 36) scrollBy(0, -12); else if (lastY > innerHeight - 36) scrollBy(0, 12);
+      update(); raf = requestAnimationFrame(loop);
+    }
+    function onMove(e) {
+      lastY = e.clientY;
+      if (!started) {
+        if (Math.abs(lastY - startY) < 5) return;
+        started = true; dragging = true; closePop(); closeMenu();
+        document.body.classList.add("dragmode"); tr.classList.add("dragging");
+        raf = requestAnimationFrame(loop);
+      }
+      update();
+    }
+    function finish(commit) {
+      grip.removeEventListener("pointermove", onMove); grip.removeEventListener("pointerup", onUp);
+      grip.removeEventListener("pointercancel", onCancel); document.removeEventListener("keydown", onKey, true);
+      cancelAnimationFrame(raf);
+      try { grip.releasePointerCapture(ev.pointerId); } catch (_) {}
+      tr.style.transform = ""; tr.classList.remove("dragging");
+      document.body.classList.remove("dragmode"); dropline.hidden = true;
+      const wasDragging = started, dest = to;
+      started = false; dragging = false;
+      if (commit && wasDragging && dest != null) moveRow(i, dest);
+    }
+    const onUp = () => finish(true), onCancel = () => finish(false);
+    const onKey = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } };
+    grip.addEventListener("pointermove", onMove); grip.addEventListener("pointerup", onUp);
+    grip.addEventListener("pointercancel", onCancel); document.addEventListener("keydown", onKey, true);
+  }
+
   /* ---- 표 그리기 ---- */
   function render() {
     closePop(); closeMenu();
     computeDefaults();
-    const COLS = removing ? 3 : 2;                  // 제거 모드에선 맨 앞에 체크박스 칸이 하나 더 생김
-    chkcol.style.display = removing ? "" : "none";
+    const COLS = 3;                                  // 맨 앞 칸: 평소엔 끌기 손잡이, 제거 모드에선 체크박스
     rmbar.hidden = !removing;
     tbody.innerHTML = "";
     const counts = [];                              // 월 그룹별 행사 개수
@@ -458,13 +552,29 @@
       } else {
         title = document.createElement("td");
         title.className = "title";
-        if (removing) {                             // 행사 맨 앞 체크박스
-          const kd = document.createElement("td"); kd.className = "k";
+        const kd = document.createElement("td"); kd.className = "k";
+        if (removing) {                             // 제거 모드: 행사 맨 앞 체크박스
           const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "k";
           cb.setAttribute("aria-label", "이 행사 선택");
           cb.addEventListener("change", () => { cb.checked ? picked.add(row) : picked.delete(row); updateBar(); });
-          kd.appendChild(cb); tr.appendChild(kd);
+          kd.appendChild(cb);
+        } else {                                    // 평소: 끌어서 순서 바꾸는 손잡이
+          const g = document.createElement("button"); g.type = "button"; g.className = "grip";
+          g.setAttribute("aria-label", "행사 순서 바꾸기 (끌어서 옮기기, 또는 위·아래 화살표 키)"); g.title = "끌어서 순서 바꾸기";
+          g.innerHTML = '<svg viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></svg>';
+          g.addEventListener("pointerdown", e => { if (e.button === 0) startDrag(i, e, g); });
+          g.addEventListener("keydown", e => {
+            if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+            e.preventDefault();
+            let to;
+            if (e.key === "ArrowUp") { const pr = stepRow(i, -1); if (pr < 0) return; to = pr; }
+            else { const nx = stepRow(i, 1); if (nx === -1) return; to = nx + 1; }
+            const at = moveRow(i, to);
+            if (at != null) { const ng = tbody.children[at].querySelector(".grip"); if (ng) ng.focus(); }
+          });
+          kd.appendChild(g);
         }
+        tr.appendChild(kd);
         const dt = document.createElement("td");
         dt.className = "d";
         const btn = document.createElement("button");
@@ -516,7 +626,7 @@
   tlSync = Sync.bind("timeline", {
     getLocal: () => localStorage.getItem(KEY),
     hasContent: raw => raw !== JSON.stringify(defaults),    // 기본 예시 그대로면 올리지 않음
-    busy: () => removing || !!cur || !!menuBtn ||            // 팝업·메뉴·제거 모드, 또는 칸에 글을 치는 중이면 잠시 기다림
+    busy: () => dragging || removing || !!cur || !!menuBtn ||            // 팝업·메뉴·제거 모드, 또는 칸에 글을 치는 중이면 잠시 기다림
       (document.activeElement && document.activeElement.isContentEditable && Date.now() - lastInput < 5000),
     apply: raw => {
       let arr; try { arr = JSON.parse(raw); } catch (_) { return; }

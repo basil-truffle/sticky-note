@@ -66,32 +66,24 @@
   // 되돌리기는 항상 보이고, 지운 내용이 있고 메모가 비어 있을 때만 눌림
   function updateUndo() { undoBtn.disabled = !(backup && memo.value === ""); }
 
-  let lastTyped = 0;
-  memo.addEventListener("input", () => { lastTyped = Date.now(); localStorage.setItem(KEY, memo.value); memoSync.push(memo.value); fit(); updateUndo(); });
+  let lastTyped = 0, prev = memo.value;
+  memo.addEventListener("input", () => {
+    lastTyped = Date.now();
+    // 글을 전부 지워서 비게 되면(전체 선택 후 삭제 등) 지우기 전 내용을 백업해 "되돌리기"로 살릴 수 있게 함
+    if (memo.value === "" && prev.length > 1) { backup = prev; localStorage.setItem(BKEY, backup); backupSync.push(backup); }
+    prev = memo.value;
+    localStorage.setItem(KEY, memo.value); memoSync.push(memo.value); fit(); updateUndo();
+  });
   fit(); updateUndo();
 
-  // Backspace: 내용 전체 삭제 (지운 내용은 백업해 둠)
-  function clearAll() {
-    if (!memo.value) return;
-    backup = memo.value;
-    localStorage.setItem(BKEY, backup);
-    memo.value = "";
-    localStorage.setItem(KEY, "");
-    memoSync.push(""); backupSync.push(backup);
-    fit(); updateUndo();
-  }
   undoBtn.addEventListener("click", () => {
     if (undoBtn.disabled) return;
-    memo.value = backup;
+    memo.value = backup; prev = backup;
     localStorage.setItem(KEY, backup);
     memoSync.push(memo.value);
     backup = ""; localStorage.removeItem(BKEY); backupSync.push("");
     fit(); updateUndo(); memo.focus();
   });
-  memo.addEventListener("keydown", e => {
-    if (e.key === "Backspace") { e.preventDefault(); clearAll(); }
-  });
-
   /* 여러 사람이 같이 보기(sync-config.js 에 주소가 있을 때만 동작) */
   Sync.status(document.getElementById("sync"));
   const memoSync = Sync.bind("memo", {
@@ -100,7 +92,7 @@
     busy: () => document.activeElement === memo && Date.now() - lastTyped < 4000,   // 지금 치고 있으면 잠시 기다림
     apply: raw => {
       const pos = memo.selectionStart;
-      memo.value = raw; localStorage.setItem(KEY, raw);
+      memo.value = raw; prev = raw; localStorage.setItem(KEY, raw);
       fit(); updateUndo();
       if (document.activeElement === memo) { try { memo.setSelectionRange(pos, pos); } catch (_) {} }
     }
