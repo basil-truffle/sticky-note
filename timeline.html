@@ -427,7 +427,7 @@
      화면에는 서식을 입힌 글자를 보여주고, 저장할 땐 글자(x)와 서식 HTML(h)을 따로 둠.
      h 는 b·u·span(color) 와 줄바꿈만 허용하는 안전한 형태로 걸러서 저장·표시함(공유 데이터에 이상한 코드가 들어와도 실행되지 않음) */
   const DEF_COLOR = "#37352f";
-  const COLORS = [["기본", DEF_COLOR], ["Midnight Blue", "#132441"], ["Chartreuse", "#daf561"], ["Powder Blue", "#87bbd7"], ["Lapis Blue", "#3451a3"]];   // 기본 + 참고 이미지의 4가지 색
+  const COLORS = [["코랄", "#e8624a"], ["시안", "#00b8db"], ["그린", "#32c759"], ["블랙", "#000000"]];   // 피그마 컬러(흰색 제외)
   function toHex(c) {
     c = String(c || "").trim().toLowerCase();
     let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
