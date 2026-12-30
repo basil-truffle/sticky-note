@@ -149,7 +149,7 @@
     <tbody id="rows"></tbody>
   </table><button type="button" class="addm" id="addm">+ 월 추가</button></div>
   <p class="sync" id="sync" hidden></p>
-  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿)를 위아래로 끌어 순서 변경 · 글자를 드래그하면 굵게·밑줄·글자색 도구가 떠요 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · 빈 줄에서 Backspace: 줄 삭제</p>
+  <p class="hint">월 이름 왼쪽 화살표: 접기/펼치기 · 월 이름을 클릭하면 이름 수정 · 월 오른쪽 ⋯: 행사 추가, 월 추가 · 제목 줄·월 줄 ⋯ → 행사 제거: 행사를 체크하고 그 달 줄의 삭제 버튼으로 삭제 · 날짜 칸을 누르면 시작일·종료일 선택 · 행사 왼쪽 손잡이(⠿)를 위아래로 끌어 순서 변경 · 글자를 드래그하면 굵게·밑줄·글자색 도구가 떠요 · Enter: 칸 안에서 줄바꿈 · Shift+Enter: 아래에 줄 추가 · Ctrl/Cmd+Enter: 월 구분 줄 추가 · Tab: 다음 줄 이동 · Ctrl/Cmd+Z: 실행 취소, Shift+Ctrl/Cmd+Z: 다시 실행 · 빈 줄에서 Backspace: 줄 삭제</p>
 
   <div class="menu" id="menu" role="menu"></div>
   <div class="fmt" id="fmt" role="toolbar" aria-label="글자 서식">
@@ -218,7 +218,20 @@
   const readText = el => el.innerText.replace(/\n$/, "");
   let tlSync = { push() {} };                       // 아래쪽에서 공유 저장소에 연결됨
   let lastInput = 0;
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} tlSync.push(JSON.stringify(data)); }
+  /* ---- 실행 취소 / 다시 실행 (Ctrl+Z · Cmd+Z / Shift+Ctrl·Cmd+Z · Ctrl+Y) ----
+     표가 바뀔 때마다 직전 상태를 기록해 둠. 같은 칸에서 연달아 치는 글자는 한 번에 묶어서 되돌림 */
+  let histCur = JSON.stringify(data), undoStack = [], redoStack = [], lastKind = "", lastRecT = 0;
+  const HISTORY_MAX = 200;
+  function record(kind) {
+    const now = JSON.stringify(data);
+    if (now === histCur) return;
+    const t = Date.now();
+    const merge = kind && kind === lastKind && t - lastRecT < 1000;     // 1초 안에 같은 칸에서 계속 입력 → 한 단계로
+    if (!merge) { undoStack.push(histCur); if (undoStack.length > HISTORY_MAX) undoStack.shift(); }
+    redoStack.length = 0; histCur = now; lastKind = kind || ""; lastRecT = t;
+  }
+  function save(kind) { record(kind); try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) {} tlSync.push(JSON.stringify(data)); }
+  function resetHistory() { histCur = JSON.stringify(data); undoStack = []; redoStack = []; lastKind = ""; }
   if (localStorage.getItem(KEY) === null) save();   // 처음 열었을 때도 저장해 두어 D-day 페이지가 읽을 수 있게 함
 
   /* ---- 월별 접기/펼치기 ----
@@ -502,6 +515,30 @@
   fu.addEventListener("click", () => applyFmt("underline"));
   fmt.addEventListener("click", e => { const b = e.target.closest(".sw"); if (b) applyFmt("foreColor", b.dataset.color); });
 
+  function restore(raw) {                          // 기록된 상태로 표를 되돌림
+    const before = histCur;
+    histCur = raw; data = JSON.parse(raw); lastKind = "";
+    try { localStorage.setItem(KEY, raw); } catch (_) {} tlSync.push(raw);
+    picked.clear(); render();
+    try {                                           // 글자·날짜만 바뀐 경우엔 바뀐 칸으로 커서 이동
+      const a = JSON.parse(before), b = data;
+      if (a.length === b.length) { const j = b.findIndex((r, k) => JSON.stringify(r) !== JSON.stringify(a[k])); if (j >= 0 && !tbody.children[j].hidden) focusRow(j); }
+    } catch (_) {}
+  }
+  function undo() { if (!undoStack.length) return; redoStack.push(histCur); restore(undoStack.pop()); }
+  function redo() { if (!redoStack.length) return; undoStack.push(histCur); restore(redoStack.pop()); }
+  document.addEventListener("keydown", e => {
+    if (e.isComposing || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.target.closest && e.target.closest("input, textarea")) return;       // 날짜 입력칸 등은 브라우저 기본 동작
+    const k = e.key.toLowerCase();
+    if (k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }       // Cmd/Ctrl+Z · Shift+Cmd/Ctrl+Z
+    else if (k === "y" && e.ctrlKey && !e.metaKey) { e.preventDefault(); redo(); }
+  }, true);
+  document.addEventListener("beforeinput", e => {                               // 브라우저 메뉴의 실행 취소도 같은 기록을 사용
+    if (e.inputType === "historyUndo") { e.preventDefault(); undo(); }
+    else if (e.inputType === "historyRedo") { e.preventDefault(); redo(); }
+  });
+
   /* ---- 행사 줄 끌어서 순서 바꾸기 (마우스·터치 모두) ---- */
   let dragging = false;
   const wrapEl = document.querySelector(".wrap");
@@ -680,7 +717,7 @@
       title.contentEditable = "true";                 // 굵게·밑줄·글자색을 쓰려고 일반 편집 모드(붙여넣기는 아래에서 글자만 허용)
       title.spellcheck = false;
       setCell(title, row);
-      title.addEventListener("input", () => { lastInput = Date.now(); saveCell(title, data[i]); save(); });
+      title.addEventListener("input", () => { lastInput = Date.now(); saveCell(title, data[i]); save("type" + i); });
       title.addEventListener("drop", e => e.preventDefault());   // 다른 곳의 서식 글자가 끌려 들어오는 것 방지
       title.addEventListener("paste", e => {          // 서식 없이 글자만 붙여넣기
         e.preventDefault();
@@ -728,7 +765,7 @@
     apply: raw => {
       let arr; try { arr = JSON.parse(raw); } catch (_) { return; }
       if (!Array.isArray(arr) || !arr.length) return;
-      data = arr; localStorage.setItem(KEY, raw); render();
+      data = arr; localStorage.setItem(KEY, raw); resetHistory(); render();      // 다른 사람이 고친 내용이 들어오면 기록은 새로 시작(실수로 덮어쓰지 않게)
     }
   });
 </script>
